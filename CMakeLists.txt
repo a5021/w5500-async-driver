@@ -62,6 +62,7 @@ if(W5500_BUILD_TESTS)
     w5500_add_test(test_mqtt tests/test_mqtt.c)
     w5500_add_test(test_dns_ex tests/test_dns_ex.c)
     w5500_add_test(test_stats tests/test_stats.c)
+    w5500_add_test(test_perf tests/test_perf.c)
 endif()
 
 if(W5500_BUILD_HOST_DEMOS)

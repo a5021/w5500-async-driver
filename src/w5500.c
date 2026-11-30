@@ -173,6 +173,11 @@ w5500_result_t w5500_write16(w5500_handle_t h, uint16_t addr, uint8_t bsb,
 w5500_result_t w5500_read16_stable(w5500_handle_t h, uint16_t addr,
                                    uint8_t bsb, uint16_t *val)
 {
+#ifdef W5500_READ16_STABLE_SINGLE
+    /* Fast path: read once. Only safe when the caller knows the register is
+       not being updated concurrently; the default double-sample stays. */
+    return w5500_read16(h, addr, bsb, val);
+#else
     uint16_t a = 0;
     uint16_t b = 0;
     w5500_result_t rc;
@@ -193,6 +198,7 @@ w5500_result_t w5500_read16_stable(w5500_handle_t h, uint16_t addr,
         }
     }
     return stats_timeout_ret(h);
+#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -313,6 +319,12 @@ static w5500_result_t w5500_validate_plat(const w5500_plat_if_t *plat)
 w5500_result_t w5500_init(w5500_handle_t *out_handle,
                           const w5500_plat_if_t *plat)
 {
+#ifdef W5500_NO_MALLOC
+    (void)out_handle;
+    (void)plat;
+    /* Heap-allocating init removed in this build; use w5500_init_static(). */
+    return W5500_ERR_NOMEM;
+#else
     struct w5500_context *ctx;
     w5500_result_t rc = w5500_validate_plat(plat);
     if (rc != W5500_OK || out_handle == NULL) {
@@ -327,6 +339,7 @@ w5500_result_t w5500_init(w5500_handle_t *out_handle,
     ctx->plat = *plat;
     *out_handle = ctx;
     return W5500_OK;
+#endif
 }
 
 size_t w5500_context_size(void)
@@ -364,9 +377,13 @@ void w5500_deinit(w5500_handle_t handle)
     }
     owns = handle->owns_mem;
     memset(handle, 0, sizeof(*handle));
+#ifndef W5500_NO_MALLOC
     if (owns != 0u) {
         free(handle);
     }
+#else
+    (void)owns;
+#endif
 }
 
 /* ------------------------------------------------------------------ */

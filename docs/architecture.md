@@ -123,7 +123,9 @@ events are consumed before a protocol tries to transmit again.
 - With `delay_us`, waits step in 100 us increments, giving much faster
   `open`/`listen`/command completion.
 - `w5500_read16_stable()` re-reads free-space counters until two samples
-  agree and gives up with `W5500_ERR_TIMEOUT` after eight mismatches.
+  agree and gives up with `W5500_ERR_TIMEOUT` after eight mismatches. Build
+  with `W5500_READ16_STABLE_SINGLE` to read once on known-stable registers
+  (fewer SPI transactions); the default double-sample stays.
 
 ## Interrupt-driven designs
 
@@ -136,6 +138,9 @@ itself never sleeps and never waits for the chip beyond the command timeout.
 
 - No heap in the core or socket layer; the context (including its four
   slots) is a single allocation supplied by the caller or by `w5500_init`.
+  `w5500_init_static` places it in caller memory with no allocator; build
+  with `W5500_NO_MALLOC` to remove `malloc`/`free` and heap `w5500_init`.
+  `w5500_context_size()` reports the required bytes.
 - Protocol modules are also caller-allocated: each exposes `*_size()` and an
   `_init(&ptr, mem, size, ...)` that stores all state, packet buffers and
   results inside that block (DHCP/DNS/SNTP roughly 1.2 KB each, Modbus server

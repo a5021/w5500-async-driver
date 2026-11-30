@@ -12,7 +12,7 @@
 ## Commands
 
 ```sh
-make test       # seven unit-test binaries against the chip emulator
+make test       # eight unit-test binaries against the chip emulator
 make examples   # run the host demos, syntax-check the firmware examples
 make lib        # build/libw5500.a
 make fuzz-all   # 17 libFuzzer harnesses (Clang)

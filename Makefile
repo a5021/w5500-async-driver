@@ -28,7 +28,7 @@ CORE_SRC := $(CORE_BASE) $(PROTO_SRC)
 CORE_OBJ := $(BUILD)/w5500.o $(BUILD)/w5500_sockets.o $(PROTO_OBJ)
 endif
 
-.PHONY: all test lib examples clean
+.PHONY: all test lib examples clean size
 
 all: test
 
@@ -99,7 +99,11 @@ $(BUILD)/test_stats.exe: $(CORE_SRC) tests/test_stats.c tests/mock_w5500.c | $(B
 	$(CC) $(CFLAGS) $(CPPFLAGS) -Itests $(CORE_SRC) tests/test_stats.c \
 	    tests/mock_w5500.c -o $@
 
-test: $(BUILD)/test_w5500.exe $(BUILD)/test_protocols.exe $(BUILD)/test_modbus.exe $(BUILD)/test_http.exe $(BUILD)/test_mqtt.exe $(BUILD)/test_dns_ex.exe $(BUILD)/test_stats.exe
+$(BUILD)/test_perf.exe: $(CORE_SRC) tests/test_perf.c tests/mock_w5500.c | $(BUILD)
+	$(CC) $(CFLAGS) $(CPPFLAGS) -Itests $(CORE_SRC) tests/test_perf.c \
+	    tests/mock_w5500.c -o $@
+
+test: $(BUILD)/test_w5500.exe $(BUILD)/test_protocols.exe $(BUILD)/test_modbus.exe $(BUILD)/test_http.exe $(BUILD)/test_mqtt.exe $(BUILD)/test_dns_ex.exe $(BUILD)/test_stats.exe $(BUILD)/test_perf.exe
 	./$(BUILD)/test_w5500.exe
 	./$(BUILD)/test_protocols.exe
 	./$(BUILD)/test_modbus.exe
@@ -107,6 +111,7 @@ test: $(BUILD)/test_w5500.exe $(BUILD)/test_protocols.exe $(BUILD)/test_modbus.e
 	./$(BUILD)/test_mqtt.exe
 	./$(BUILD)/test_dns_ex.exe
 	./$(BUILD)/test_stats.exe
+	./$(BUILD)/test_perf.exe
 
 # Firmware examples are syntax-checked only: the STM32 port needs no vendor
 # headers, so the same sources compile on the host. The emulator demos are
@@ -136,6 +141,21 @@ examples: $(EXAMPLE_HOST_BINS)
 
 clean:
 	rm -rf $(BUILD)
+
+# Size-oriented core build (no protocols, no heap) + size report.
+size:
+	@mkdir -p $(BUILD)
+	$(CC) -Wall -Wextra -std=c99 -Werror -Os -ffunction-sections \
+	    -fdata-sections -DW5500_MINIMAL -DW5500_NO_MALLOC -Iinclude -Isrc \
+	    -c src/w5500.c -o $(BUILD)/size_w5500.o
+	$(CC) -Wall -Wextra -std=c99 -Werror -Os -ffunction-sections \
+	    -fdata-sections -DW5500_MINIMAL -DW5500_NO_MALLOC -Iinclude -Isrc \
+	    -c src/w5500_sockets.c -o $(BUILD)/size_w5500_sockets.o
+	ar rcs $(BUILD)/libw5500_size.a $(BUILD)/size_w5500.o \
+	    $(BUILD)/size_w5500_sockets.o
+	size $(BUILD)/libw5500_size.a || true
+	@echo "Link firmware with -Wl,--gc-sections -Os (-flto optional);"
+	@echo "add protocol modules only when needed; W5500_MINIMAL drops them."
 
 # =============================================================================
 # FUZZ TARGETS (requires Clang; libFuzzer by default, ASan/UBSan fallback)

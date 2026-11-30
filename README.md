@@ -233,7 +233,7 @@ The core builds with any C99 compiler; tests run against a software W5500
 emulator (no hardware required):
 
 ```sh
-make test      # seven unit-test binaries (-Wall -Wextra -std=c99 -Werror)
+make test      # eight unit-test binaries (-Wall -Wextra -std=c99 -Werror)
 make examples  # run the emulator demos, syntax-check the firmware examples
 make lib       # build/libw5500.a
 make fuzz-all  # 17 fuzz harnesses (Clang + libFuzzer + ASan/UBSan)

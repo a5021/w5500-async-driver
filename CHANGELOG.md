@@ -6,7 +6,20 @@ versioning: [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- CMake build (`CMakeLists.txt`) with CTest registration for the seven unit
+- Analytic performance/size optimization knobs (no behavior change by default):
+  - `W5500_READ16_STABLE_SINGLE`: `w5500_read16_stable()` reads a 16-bit
+    register once instead of double-sampling (only for known-stable
+    registers; measured SPI transactions per call drop from 2 to 1).
+  - `W5500_POLL_MAX_EVENTS`: `w5500_poll()` event-buffer capacity override.
+  - `W5500_NO_MALLOC`: drop `malloc/free` and heap `w5500_init()`; use
+    `w5500_init_static()`.
+  - `make size`: size-oriented core build (`-Os`, `-ffunction-sections`,
+    `-fdata-sections`, `W5500_MINIMAL`, `W5500_NO_MALLOC`, `ar`, `size`);
+    hints `-Wl,--gc-sections`, `-Os`, `-flto`.
+- `tests/test_perf.c` (host): locks current SPI-transaction baselines
+  (`w5500_check`=3, `w5500_socket_tx_free`=2, `w5500_socket_rx_available`=2,
+  idle `w5500_poll` > 0) via `w5500_stats_t`, no hardware.
+- CMake build (`CMakeLists.txt`) with CTest registration for the eight unit
   tests and two host demos, `W5500_MINIMAL` and host-target options, plus a
   CMake job in CI.
 - Optional diagnostics counters (`w5500_stats_t`): caller-owned, attached with
