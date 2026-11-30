@@ -16,8 +16,8 @@ and use the public socket API only; the core does not know about them.
 - All state lives in `struct w5500_context`, reachable through the opaque
   `w5500_handle_t`. There are no driver globals, so several chips can be
   driven from one image.
-- `w5500_init_static()` is the only constructor; caller storage of
-  `w5500_context_size()` bytes (`W5500_CONTEXT_SIZE`, `W5500_CONTEXT_STORAGE`, `W5500_CONTEXT_ALIGN`); C99 aligned; `w5500_init_static` checks size + alignment;
+- `w5500_init()` is the only constructor; caller storage of
+  `w5500_context_size()` bytes (`W5500_CONTEXT_SIZE`, `W5500_CONTEXT_STORAGE`, `W5500_CONTEXT_ALIGN`); C99 aligned; `w5500_init` checks size + alignment;
   no `malloc`/`free`. `w5500_deinit()` resets state, never frees.
 - The platform interface is copied into the context by value; the hooks
   themselves must stay valid forever.
@@ -138,7 +138,7 @@ itself never sleeps and never waits for the chip beyond the command timeout.
 
 - **No dynamic memory at all**: no `malloc`/`free`. No heap in the core or
   socket layer; the context (including its four slots) is caller-owned
-  (`w5500_init_static`, `W5500_CONTEXT_SIZE`, `w5500_context_size()`).
+  (`w5500_init`, `W5500_CONTEXT_SIZE`, `w5500_context_size()`).
   Protocol modules are caller-allocated. `w5500_deinit` never frees.
 - Protocol modules are also caller-allocated: each exposes `*_size()` and an
   `_init(&ptr, mem, size, ...)` that stores all state, packet buffers and

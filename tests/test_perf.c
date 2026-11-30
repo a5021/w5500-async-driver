@@ -55,7 +55,7 @@ int main(void)
 
     mock_w5500_reset();
     mock_w5500_plat(&plat);
-    CHECK_EQ(w5500_init_static(&h, &w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
+    CHECK_EQ(w5500_init(&h, &w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
     CHECK_EQ(w5500_set_timeout(h, 4u), W5500_OK);
     w5500_stats_reset(&st);
     CHECK_EQ(w5500_set_stats(h, &st), W5500_OK);

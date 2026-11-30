@@ -97,7 +97,7 @@ static inline w5500_handle_t fuzz_open_handle(int burst)
         mock_w5500_plat(&plat);
     }
     static W5500_CONTEXT_STORAGE(fuzz_ctx);
-    if (w5500_init_static(&h, &fuzz_ctx, w5500_context_size(), &plat) != W5500_OK || h == NULL) {
+    if (w5500_init(&h, &fuzz_ctx, w5500_context_size(), &plat) != W5500_OK || h == NULL) {
         abort();
     }
     if (w5500_set_timeout(h, FUZZ_TIMEOUT_MS) != W5500_OK) {

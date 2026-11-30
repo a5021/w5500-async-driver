@@ -185,7 +185,7 @@ static w5500_handle_t fixture_open(void)
 
     mock_w5500_reset();
     mock_w5500_plat(&plat);
-    CHECK_EQ(w5500_init_static(&h, &w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
+    CHECK_EQ(w5500_init(&h, &w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
     CHECK(h != NULL);
     CHECK_EQ(w5500_set_timeout(h, 50u), W5500_OK);
     return h;

@@ -315,14 +315,14 @@ static w5500_result_t w5500_validate_plat(const w5500_plat_if_t *plat)
     return W5500_OK;
 }
 
-/* No dynamic memory: w5500_init_static() is the only constructor.
+/* No dynamic memory: w5500_init() is the only constructor.
    `w5500_context_size()` reports the caller-owned storage size. */
 size_t w5500_context_size(void)
 {
     return sizeof(struct w5500_context);
 }
 
-w5500_result_t w5500_init_static(w5500_handle_t *out_handle,
+w5500_result_t w5500_init(w5500_handle_t *out_handle,
                                  void *mem,
                                  size_t mem_size,
                                  const w5500_plat_if_t *plat)

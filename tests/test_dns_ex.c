@@ -224,7 +224,7 @@ static w5500_handle_t fixture_open(void)
 
     mock_w5500_reset();
     mock_w5500_plat(&plat);
-    if (w5500_init_static(&h, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK) {
+    if (w5500_init(&h, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK) {
         return NULL;
     }
     return h;

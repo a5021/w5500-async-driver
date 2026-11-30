@@ -101,7 +101,7 @@ Writing `Sn_IR` is write-1-to-clear: `Sn_IR &= ~val`.
 
 1. Call `mock_w5500_reset()` before each test case (done by `fixture_open()`).
 2. Build the platform with `mock_w5500_plat()` or `_burst()`.
-3. Open a driver handle with `w5500_init()` / `w5500_init_static()`.
+3. Open a driver handle with `w5500_init()` / `w5500_init()`.
 4. Drive the chip through the public API; assert on `g_mock.*` fields directly
    for register-level expectations.
 5. Use `mock_w5500_inject_rx()` to simulate received data and

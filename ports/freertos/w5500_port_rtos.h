@@ -16,7 +16,7 @@ extern "C" {
 #endif
 
 /**
- * @brief Create the driver mutex (call once, before w5500_init_static()).
+ * @brief Create the driver mutex (call once, before w5500_init()).
  * @return W5500_OK or W5500_ERR_NOMEM when allocation fails.
  */
 w5500_result_t w5500_rtos_lock_init(void);

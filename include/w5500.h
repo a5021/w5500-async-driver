@@ -68,7 +68,7 @@ typedef struct {
 /* Lifecycle                                                          */
 /* ------------------------------------------------------------------ */
 
-/* NO DYNAMIC MEMORY. w5500_init_static() is the only constructor; it never
+/* NO DYNAMIC MEMORY. w5500_init() is the only constructor; it never
    allocates. The caller supplies properly aligned storage. */
 /** Compile-time safe upper bound for one context (see w5500_context_size()). */
 #ifndef W5500_CONTEXT_SIZE
@@ -95,16 +95,16 @@ typedef struct {
  *                    W5500_CONTEXT_SIZE).
  * @param plat        Platform interface; copied by value.
  */
-w5500_result_t w5500_init_static(w5500_handle_t *out_handle,
+w5500_result_t w5500_init(w5500_handle_t *out_handle,
                                  void *mem,
                                  size_t mem_size,
                                  const w5500_plat_if_t *plat);
 
-/** Exact storage size required by w5500_init_static(). */
+/** Exact storage size required by w5500_init(). */
 size_t w5500_context_size(void);
 
 /**
- * @brief Destroy an instance created by w5500_init_static().
+ * @brief Destroy an instance created by w5500_init().
  *
  * Resets state; does NOT free memory; caller storage stays with caller.
  * Safe to pass NULL.

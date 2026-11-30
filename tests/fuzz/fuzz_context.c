@@ -1,7 +1,7 @@
 /**
  * @file fuzz_context.c
  * @brief Fuzzes driver lifecycle and argument validation:
- *        w5500_init / w5500_init_static / w5500_context_size / deinit,
+ *        w5500_init / w5500_init / w5500_context_size / deinit,
  *        including the canary semantics of caller-provided storage.
  *
  * Input layout:
@@ -113,9 +113,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     fill_canary();
 
     h_static = untouched;
-    if (w5500_init_static(&h_static, NULL, FUZZ_CTX_BUF_SIZE, &plat) !=
+    if (w5500_init(&h_static, NULL, FUZZ_CTX_BUF_SIZE, &plat) !=
             W5500_ERR_PARAM ||
-        w5500_init_static(&h_static, g_static_buf.bytes, FUZZ_CTX_BUF_SIZE,
+        w5500_init(&h_static, g_static_buf.bytes, FUZZ_CTX_BUF_SIZE,
                           NULL) != W5500_ERR_PARAM) {
         abort();
     }
@@ -127,23 +127,23 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         w5500_plat_if_t bad = plat;
         bad.spi_select = NULL;
         h_static = untouched;
-        if (w5500_init_static(&h_static, g_static_buf.bytes, FUZZ_CTX_BUF_SIZE,
+        if (w5500_init(&h_static, g_static_buf.bytes, FUZZ_CTX_BUF_SIZE,
                               &bad) != W5500_ERR_PARAM) {
             abort();
         }
         if (h_static != untouched) {
             abort();
         }
-        if (w5500_init_static(&h_malloc, &w5500_noheap_ctx, w5500_context_size(), &bad) != W5500_ERR_PARAM ||
-            w5500_init_static(&h_malloc, &w5500_noheap_ctx, w5500_context_size(), NULL) != W5500_ERR_PARAM ||
-            w5500_init_static(NULL, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_ERR_PARAM) {
+        if (w5500_init(&h_malloc, &w5500_noheap_ctx, w5500_context_size(), &bad) != W5500_ERR_PARAM ||
+            w5500_init(&h_malloc, &w5500_noheap_ctx, w5500_context_size(), NULL) != W5500_ERR_PARAM ||
+            w5500_init(NULL, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_ERR_PARAM) {
             abort();
         }
         if (h_malloc != NULL) {
             abort(); /* rejected inits must not hand out a handle */
         }
     }
-    if (w5500_init_static(NULL, g_static_buf.bytes, FUZZ_CTX_BUF_SIZE,
+    if (w5500_init(NULL, g_static_buf.bytes, FUZZ_CTX_BUF_SIZE,
                           &plat) != W5500_ERR_PARAM) {
         abort(); /* NULL out_handle */
     }
@@ -154,7 +154,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     fill_canary();
     if (mem_size < ctx_size) {
         h_static = untouched;
-        if (w5500_init_static(&h_static, g_static_buf.bytes, mem_size,
+        if (w5500_init(&h_static, g_static_buf.bytes, mem_size,
                               &plat) != W5500_ERR_NOMEM) {
             abort();
         }
@@ -166,7 +166,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         h_static = NULL; /* nothing to deinit */
     } else {
         h_static = untouched;
-        if (w5500_init_static(&h_static, g_static_buf.bytes, mem_size,
+        if (w5500_init(&h_static, g_static_buf.bytes, mem_size,
                               &plat) != W5500_OK ||
             h_static != (w5500_handle_t)(void *)g_static_buf.bytes) {
             abort(); /* handle must alias the caller's storage */
@@ -179,7 +179,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     }
 
     /* --- second no-heap handle -------------------------------------- */
-    if (w5500_init_static(&h_malloc, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK || h_malloc == NULL) {
+    if (w5500_init(&h_malloc, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK || h_malloc == NULL) {
         abort();
     }
     if (w5500_set_timeout(h_malloc, FUZZ_TIMEOUT_MS) != W5500_OK) {
@@ -263,7 +263,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 w5500_get_link_status(h_active, NULL) != W5500_ERR_PARAM ||
                 w5500_check(NULL) != W5500_ERR_PARAM ||
                 w5500_sw_reset(NULL) != W5500_ERR_PARAM ||
-                w5500_init_static(NULL, NULL, 0u, NULL) != W5500_ERR_PARAM) {
+                w5500_init(NULL, NULL, 0u, NULL) != W5500_ERR_PARAM) {
                 abort();
             }
             w5500_deinit(NULL); /* must be a no-op, never crash */

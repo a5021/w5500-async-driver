@@ -53,7 +53,7 @@ int main(void)
     memset(&plat, 0, sizeof(plat));
     w5500_port_stm32_fill_plat(&plat);
 
-    if (w5500_init_static(&g_nic, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK) {
+    if (w5500_init(&g_nic, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK) {
         for (;;) { }
     }
 

@@ -213,7 +213,7 @@ int main(void)
 
     mock_w5500_reset();
     mock_w5500_plat(&plat);
-    CHECK(w5500_init_static(&h, &w5500_noheap_ctx, w5500_context_size(), &plat) == W5500_OK);
+    CHECK(w5500_init(&h, &w5500_noheap_ctx, w5500_context_size(), &plat) == W5500_OK);
     CHECK(w5500_check(h) == W5500_OK);
     CHECK(w5500_set_mac(h, mac) == W5500_OK);
 

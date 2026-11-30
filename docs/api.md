@@ -25,8 +25,8 @@ Chip identity: `W5500_HW_VERSION` (0x04), `W5500_SOCKET_COUNT` (4).
 
 | Function | Purpose |
 |----------|---------|
-| `w5500_init_static(&h, mem, size, &plat)` | Create a driver instance; no heap; caller storage |
-| `w5500_context_size()` | Exact bytes needed by `w5500_init_static` |
+| `w5500_init(&h, mem, size, &plat)` | Create a driver instance; no heap; caller storage |
+| `w5500_context_size()` | Exact bytes needed by `w5500_init` |
 | `w5500_deinit(h)` | Reset state; does NOT free memory; caller storage stays |
 
 ### Chip
