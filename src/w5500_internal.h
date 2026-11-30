@@ -46,7 +46,6 @@ struct w5500_socket {
 struct w5500_context {
     w5500_plat_if_t       plat;
     uint32_t              timeout_ms;
-    uint8_t               owns_mem;  /**< 1 => allocated by w5500_init() */
     uint8_t               link_snapshot; /**< last LNK|SPD|DPX; 0xFF = unknown */
     w5500_link_cb_t       link_cb;
     void                 *link_user;

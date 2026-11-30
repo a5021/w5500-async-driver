@@ -6,7 +6,6 @@
  * guarded by the optional platform lock and every wait is bounded by a
  * software timeout.
  */
-#include <stdlib.h>
 #include <string.h>
 
 #include "w5500.h"
@@ -289,13 +288,13 @@ w5500_result_t w5500_sn_exec_cmd(w5500_handle_t h, uint8_t sock_id,
 /* Lifecycle                                                           */
 /* ------------------------------------------------------------------ */
 
-static void w5500_context_reset(struct w5500_context *ctx, uint8_t owns_mem)
+/* No dynamic memory: w5500_context_reset() never allocates. */
+static void w5500_context_reset(struct w5500_context *ctx)
 {
     uint8_t i;
 
     memset(ctx, 0, sizeof(*ctx));
     ctx->timeout_ms = W5500_DEFAULT_TIMEOUT_MS;
-    ctx->owns_mem = owns_mem;
     ctx->link_snapshot = 0xFFu; /* no baseline observed yet */
     for (i = 0; i < W5500_SOCKET_COUNT; i++) {
         ctx->sockets[i].owner = ctx;
@@ -316,32 +315,8 @@ static w5500_result_t w5500_validate_plat(const w5500_plat_if_t *plat)
     return W5500_OK;
 }
 
-w5500_result_t w5500_init(w5500_handle_t *out_handle,
-                          const w5500_plat_if_t *plat)
-{
-#ifdef W5500_NO_MALLOC
-    (void)out_handle;
-    (void)plat;
-    /* Heap-allocating init removed in this build; use w5500_init_static(). */
-    return W5500_ERR_NOMEM;
-#else
-    struct w5500_context *ctx;
-    w5500_result_t rc = w5500_validate_plat(plat);
-    if (rc != W5500_OK || out_handle == NULL) {
-        return (rc != W5500_OK) ? rc : W5500_ERR_PARAM;
-    }
-
-    ctx = (struct w5500_context *)malloc(sizeof(*ctx));
-    if (ctx == NULL) {
-        return W5500_ERR_NOMEM;
-    }
-    w5500_context_reset(ctx, 1u);
-    ctx->plat = *plat;
-    *out_handle = ctx;
-    return W5500_OK;
-#endif
-}
-
+/* No dynamic memory: w5500_init_static() is the only constructor.
+   `w5500_context_size()` reports the caller-owned storage size. */
 size_t w5500_context_size(void)
 {
     return sizeof(struct w5500_context);
@@ -362,7 +337,7 @@ w5500_result_t w5500_init_static(w5500_handle_t *out_handle,
     }
 
     ctx = (struct w5500_context *)mem;
-    w5500_context_reset(ctx, 0u);
+    w5500_context_reset(ctx);
     ctx->plat = *plat;
     *out_handle = ctx;
     return W5500_OK;
@@ -370,20 +345,11 @@ w5500_result_t w5500_init_static(w5500_handle_t *out_handle,
 
 void w5500_deinit(w5500_handle_t handle)
 {
-    uint8_t owns;
-
+    /* No dynamic memory: only zero the context; storage stays with caller. */
     if (handle == NULL) {
         return;
     }
-    owns = handle->owns_mem;
     memset(handle, 0, sizeof(*handle));
-#ifndef W5500_NO_MALLOC
-    if (owns != 0u) {
-        free(handle);
-    }
-#else
-    (void)owns;
-#endif
 }
 
 /* ------------------------------------------------------------------ */

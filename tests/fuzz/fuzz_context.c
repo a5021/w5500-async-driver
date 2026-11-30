@@ -7,7 +7,7 @@
  * Input layout:
  *   [0]    flags: bit0 = burst path, bit1 = static mem_size high bit,
  *                 bit2 = which handle the script operates on
- *                 (1 => malloc handle, else static handle when available)
+ *                 (a second no-heap handle vs static handle)
  *   [1]    static mem_size low byte (0..255; high bit from flags => 0..511)
  *   [..]   opcode script (<= FUZZ_MAX_OPS, bounds checked):
  *            0 SET_TIMEOUT 4 bytes (little-endian ms)
@@ -23,16 +23,17 @@
  *      buffer (0xA5 canary intact).
  *   2. On success the handle aliases the buffer; bytes beyond
  *      context_size() keep their canary through init AND deinit (deinit
- *      only zeroes the context itself, and never free()s static storage).
+ *      only zeroes the context itself, and never frees storage).
  *   3. Broken/NULL platform tables or NULL out_handle are rejected with
  *      ERR_PARAM before any allocation or buffer write.
- *   4. A malloc-backed handle is fully functional: the script's driver
+ *   4. A second no-heap handle is fully functional: the script's driver
  *      calls behave exactly as on a static handle.
  *
  * Note: a second deinit() on the same handle is documented use-after-free
  * and is deliberately NOT fuzzed here.
  */
 #include "fuzz_common.h"
+static uint8_t w5500_noheap_ctx[W5500_CONTEXT_SIZE];
 
 #define FUZZ_CTX_BUF_SIZE 512u
 #define CANARY_BYTE       0xA5u
@@ -133,9 +134,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         if (h_static != untouched) {
             abort();
         }
-        if (w5500_init(&h_malloc, &bad) != W5500_ERR_PARAM ||
-            w5500_init(&h_malloc, NULL) != W5500_ERR_PARAM ||
-            w5500_init(NULL, &plat) != W5500_ERR_PARAM) {
+        if (w5500_init_static(&h_malloc, w5500_noheap_ctx, w5500_context_size(), &bad) != W5500_ERR_PARAM ||
+            w5500_init_static(&h_malloc, w5500_noheap_ctx, w5500_context_size(), NULL) != W5500_ERR_PARAM ||
+            w5500_init_static(NULL, w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_ERR_PARAM) {
             abort();
         }
         if (h_malloc != NULL) {
@@ -177,8 +178,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         static_ok = 1;
     }
 
-    /* --- malloc variant -------------------------------------------- */
-    if (w5500_init(&h_malloc, &plat) != W5500_OK || h_malloc == NULL) {
+    /* --- second no-heap handle -------------------------------------- */
+    if (w5500_init_static(&h_malloc, w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK || h_malloc == NULL) {
         abort();
     }
     if (w5500_set_timeout(h_malloc, FUZZ_TIMEOUT_MS) != W5500_OK) {

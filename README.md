@@ -21,9 +21,10 @@ network controller. One repository for every development stage (see
   returns `W5500_ERR_TIMEOUT` instead of hanging the MCU.
 - **Thread safety**: optional `lock`/`unlock` hooks in the platform
   interface (a FreeRTOS port is included).
-- **No heap in the socket layer**: hardware sockets are allocated from an
-  array inside the context. The context itself can be static
-  (`w5500_init_static`) or heap-allocated (`w5500_init`).
+- **No heap at all**: no `malloc`/`free`. Hardware sockets are allocated
+  from an array inside the context. The caller supplies context storage
+  (`w5500_init_static`, `W5500_CONTEXT_SIZE`, `w5500_context_size()`);
+  protocol modules are caller-allocated.
 - **Bare-metal STM32 port (CMSIS)**: SPI/GPIO register access without HAL,
   DWT-based delays, pin mapping through macros.
 - **Interrupt-friendly polling**: `w5500_irq_pending()` snapshots IR/SIR for
@@ -141,7 +142,8 @@ int main(void)
     memset(&plat, 0, sizeof plat);
     w5500_port_stm32_fill_plat(&plat); /* lock/unlock stay NULL (bare metal) */
 
-    if (w5500_init(&nic, &plat) != W5500_OK) {
+    static uint8_t nic_mem[W5500_CONTEXT_SIZE];
+    if (w5500_init_static(&nic, nic_mem, sizeof nic_mem, &plat) != W5500_OK) {
         for (;;) { }
     }
     if (w5500_check(nic) != W5500_OK) { /* wiring or SPI problem */
@@ -259,7 +261,7 @@ the CMSIS device headers and FreeRTOS headers respectively ([ports/README.md](po
 
 ## Integration into firmware
 
-1. Add `include/` and `src/*.c` to your project.
+1. Add `include/` and `src/*.c` to your project. No `malloc/free`.
 2. Include `ports/stm32/w5500_port_stm32.c` (STM32F4, CMSIS) or write your
    own port that implements `w5500_plat_if_t`.
 3. Default pins: SPI1 - PA4=CS, PA5=SCK, PA6=MISO, PA7=MOSI, SPI mode 0,

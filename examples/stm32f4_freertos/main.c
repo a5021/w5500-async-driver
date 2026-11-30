@@ -14,6 +14,7 @@
 #include "w5500_sockets.h"
 #include "w5500_port_stm32.h"
 #include "w5500_port_rtos.h"
+static uint8_t w5500_noheap_ctx[W5500_CONTEXT_SIZE];
 
 static w5500_handle_t g_nic;
 static w5500_socket_t g_listen_sock;
@@ -85,7 +86,7 @@ int main(void)
     w5500_port_stm32_fill_plat(&plat);
     w5500_rtos_bind_plat(&plat);
 
-    if (w5500_init(&g_nic, &plat) != W5500_OK ||
+    if (w5500_init_static(&g_nic, w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK ||
         w5500_check(g_nic) != W5500_OK) {
         for (;;) { }
     }

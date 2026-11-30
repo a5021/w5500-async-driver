@@ -10,6 +10,7 @@
 #include "w5500_sockets.h"
 #include "w5500_registers.h"
 #include "mock_w5500.h"
+static uint8_t w5500_noheap_ctx[W5500_CONTEXT_SIZE];
 
 static int g_failures = 0;
 
@@ -73,7 +74,7 @@ static w5500_handle_t fixture_open(void)
     w5500_handle_t h = NULL;
 
     mock_w5500_plat(&plat);
-    CHECK_EQ(w5500_init(&h, &plat), W5500_OK);
+    CHECK_EQ(w5500_init_static(&h, w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
     CHECK(h != NULL);
     CHECK_EQ(w5500_set_timeout(h, 50u), W5500_OK);
     return h;
@@ -101,7 +102,7 @@ static void test_version_burst_path(void)
     w5500_handle_t h = NULL;
 
     mock_w5500_plat_burst(&plat);
-    CHECK_EQ(w5500_init(&h, &plat), W5500_OK);
+    CHECK_EQ(w5500_init_static(&h, w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
     CHECK_EQ(w5500_check(h), W5500_OK);
     w5500_deinit(h);
 }
@@ -437,7 +438,7 @@ static void test_delay_us_path(void)
 
     mock_w5500_plat(&plat);
     plat.delay_us = test_delay_us_hook;
-    CHECK_EQ(w5500_init(&h, &plat), W5500_OK);
+    CHECK_EQ(w5500_init_static(&h, w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
     CHECK_EQ(w5500_set_timeout(h, 20u), W5500_OK);
     CHECK_EQ(w5500_get_hw_version(h, &ver), W5500_OK);
 

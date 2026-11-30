@@ -71,8 +71,8 @@ that `w5500_poll()` does not read `Sn_SR` unnecessarily for UDP sockets.
 
 1. Call `mock_w5500_reset()` then `mock_w5500_plat(&plat)` to build the
    platform interface.
-2. `w5500_init(&h, &plat)` and `w5500_set_timeout(h, 50u)` for fast
-   failure injection.
+2. `w5500_init_static(&h, mem, w5500_context_size(), &plat)` (no heap)
+   and `w5500_set_timeout(h, 50u)` for fast failure injection.
 3. Drive chip behavior with `mock_w5500_inject_rx()`,
    `mock_w5500_remote_connect()` / `mock_w5500_remote_disconnect()`,
    or by poking `g_mock.sreg[id][offset]` directly.

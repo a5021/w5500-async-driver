@@ -96,7 +96,8 @@ static inline w5500_handle_t fuzz_open_handle(int burst)
     } else {
         mock_w5500_plat(&plat);
     }
-    if (w5500_init(&h, &plat) != W5500_OK || h == NULL) {
+    static uint8_t fuzz_ctx[W5500_CONTEXT_SIZE];
+    if (w5500_init_static(&h, fuzz_ctx, w5500_context_size(), &plat) != W5500_OK || h == NULL) {
         abort();
     }
     if (w5500_set_timeout(h, FUZZ_TIMEOUT_MS) != W5500_OK) {

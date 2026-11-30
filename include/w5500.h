@@ -68,19 +68,20 @@ typedef struct {
 /* Lifecycle                                                          */
 /* ------------------------------------------------------------------ */
 
+/* NO DYNAMIC MEMORY. w5500_init_static() is the only constructor; it never
+   allocates. The caller supplies properly aligned storage. */
+/** Compile-time safe upper bound for one context (see w5500_context_size()). */
+#ifndef W5500_CONTEXT_SIZE
+#define W5500_CONTEXT_SIZE 256u
+#endif
+/** Caller-owned context storage; no dynamic memory. */
+#define W5500_CONTEXT_STORAGE(name) uint8_t name[W5500_CONTEXT_SIZE]
 /**
- * @brief Create a driver instance (allocates the context with malloc()).
- * @param out_handle  Receives the new handle on success.
- * @param plat        Platform interface; copied by value, must stay valid.
- */
-w5500_result_t w5500_init(w5500_handle_t *out_handle,
-                          const w5500_plat_if_t *plat);
-
-/**
- * @brief Create a driver instance using caller-provided storage (no malloc).
+ * @brief Create a driver instance using caller-provided storage (no heap).
  * @param out_handle  Receives the new handle on success.
  * @param mem         Storage of at least @c mem_size bytes, properly aligned.
- * @param mem_size    Size of @c mem in bytes (see w5500_context_size()).
+ * @param mem_size    Size of @c mem in bytes (see w5500_context_size(),
+ *                    W5500_CONTEXT_SIZE).
  * @param plat        Platform interface; copied by value.
  */
 w5500_result_t w5500_init_static(w5500_handle_t *out_handle,
@@ -88,14 +89,14 @@ w5500_result_t w5500_init_static(w5500_handle_t *out_handle,
                                  size_t mem_size,
                                  const w5500_plat_if_t *plat);
 
-/** Minimum storage size required by w5500_init_static(). */
+/** Exact storage size required by w5500_init_static(). */
 size_t w5500_context_size(void);
 
 /**
- * @brief Destroy an instance created by w5500_init() / w5500_init_static().
+ * @brief Destroy an instance created by w5500_init_static().
  *
- * Releases all sockets. Frees memory only for instances created by
- * w5500_init(). Safe to pass NULL.
+ * Resets state; does NOT free memory; caller storage stays with caller.
+ * Safe to pass NULL.
  */
 void w5500_deinit(w5500_handle_t handle);
 

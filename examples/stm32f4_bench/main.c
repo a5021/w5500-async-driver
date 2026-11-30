@@ -13,6 +13,7 @@
 #include "w5500.h"
 #include "w5500_sockets.h"
 #include "w5500_port_stm32.h"
+static uint8_t w5500_noheap_ctx[W5500_CONTEXT_SIZE];
 
 static w5500_handle_t g_nic;
 static uint8_t g_payload[1024];
@@ -52,7 +53,7 @@ int main(void)
     memset(&plat, 0, sizeof(plat));
     w5500_port_stm32_fill_plat(&plat);
 
-    if (w5500_init(&g_nic, &plat) != W5500_OK) {
+    if (w5500_init_static(&g_nic, w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK) {
         for (;;) { }
     }
 

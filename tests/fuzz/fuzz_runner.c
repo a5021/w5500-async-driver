@@ -32,6 +32,7 @@ typedef int fuzz_runner_tu_guard_t; /* keep the TU non-empty under libFuzzer */
 #define PATH_ISDIR(st) S_ISDIR((st).st_mode)
 #endif
 
+#define FUZZ_RUNNER_MAX (1u << 20)
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
 static unsigned long g_files;
@@ -41,7 +42,7 @@ static int run_file(const char *path)
 {
     FILE *f = fopen(path, "rb");
     long len;
-    uint8_t *buf;
+    static uint8_t buf[FUZZ_RUNNER_MAX];
 
     if (f == NULL) {
         fprintf(stderr, "fuzz_runner: cannot open %s\n", path);
@@ -53,20 +54,19 @@ static int run_file(const char *path)
         fclose(f);
         return 1;
     }
-    buf = (uint8_t *)malloc((len > 0) ? (size_t)len : 1u);
-    if (buf == NULL) {
+    if (len > (long)FUZZ_RUNNER_MAX) {
+        fprintf(stderr, "fuzz_runner: %s too large (%ld > %lu)\n", path, len,
+                (unsigned long)FUZZ_RUNNER_MAX);
         fclose(f);
         return 1;
     }
     if (len > 0 && fread(buf, 1, (size_t)len, f) != (size_t)len) {
         fprintf(stderr, "fuzz_runner: cannot read %s\n", path);
-        free(buf);
         fclose(f);
         return 1;
     }
     fclose(f);
     LLVMFuzzerTestOneInput(buf, (size_t)len);
-    free(buf);
     g_files++;
     g_bytes += (unsigned long)len;
     return 0;

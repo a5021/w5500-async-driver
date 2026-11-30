@@ -146,10 +146,10 @@ clean:
 size:
 	@mkdir -p $(BUILD)
 	$(CC) -Wall -Wextra -std=c99 -Werror -Os -ffunction-sections \
-	    -fdata-sections -DW5500_MINIMAL -DW5500_NO_MALLOC -Iinclude -Isrc \
+	    -fdata-sections -DW5500_MINIMAL -Iinclude -Isrc \
 	    -c src/w5500.c -o $(BUILD)/size_w5500.o
 	$(CC) -Wall -Wextra -std=c99 -Werror -Os -ffunction-sections \
-	    -fdata-sections -DW5500_MINIMAL -DW5500_NO_MALLOC -Iinclude -Isrc \
+	    -fdata-sections -DW5500_MINIMAL -Iinclude -Isrc \
 	    -c src/w5500_sockets.c -o $(BUILD)/size_w5500_sockets.o
 	ar rcs $(BUILD)/libw5500_size.a $(BUILD)/size_w5500.o \
 	    $(BUILD)/size_w5500_sockets.o

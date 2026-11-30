@@ -10,6 +10,7 @@
 #include "w5500_mqtt.h"
 #include "w5500_mqtt_internal.h"
 #include "mock_w5500.h"
+static uint8_t w5500_noheap_ctx[W5500_CONTEXT_SIZE];
 
 static int g_failures = 0;
 
@@ -150,7 +151,7 @@ static w5500_handle_t fixture_open(void)
 
     mock_w5500_reset();
     mock_w5500_plat(&plat);
-    CHECK_EQ(w5500_init(&h, &plat), W5500_OK);
+    CHECK_EQ(w5500_init_static(&h, w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
     CHECK_EQ(w5500_set_timeout(h, 50u), W5500_OK);
     return h;
 }

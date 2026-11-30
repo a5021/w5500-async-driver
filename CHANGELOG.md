@@ -11,10 +11,11 @@ versioning: [Semantic Versioning](https://semver.org/).
     register once instead of double-sampling (only for known-stable
     registers; measured SPI transactions per call drop from 2 to 1).
   - `W5500_POLL_MAX_EVENTS`: `w5500_poll()` event-buffer capacity override.
-  - `W5500_NO_MALLOC`: drop `malloc/free` and heap `w5500_init()`; use
-    `w5500_init_static()`.
+  - **No dynamic memory at all**: `malloc/free` removed; `w5500_init()`
+    removed; `w5500_init_static()` only; `W5500_CONTEXT_SIZE`,
+    `W5500_CONTEXT_STORAGE`, `w5500_context_size()`.
   - `make size`: size-oriented core build (`-Os`, `-ffunction-sections`,
-    `-fdata-sections`, `W5500_MINIMAL`, `W5500_NO_MALLOC`, `ar`, `size`);
+    `-fdata-sections`, `W5500_MINIMAL`, `ar`, `size`);
     hints `-Wl,--gc-sections`, `-Os`, `-flto`.
 - `tests/test_perf.c` (host): locks current SPI-transaction baselines
   (`w5500_check`=3, `w5500_socket_tx_free`=2, `w5500_socket_rx_available`=2,

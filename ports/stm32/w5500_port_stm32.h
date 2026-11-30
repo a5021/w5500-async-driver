@@ -70,7 +70,7 @@ extern "C" {
  * @brief Enable clocks, configure SPI in mode 0 (CPOL=0, CPHA=0, 8-bit,
  *        MSB first, master, software NSS) and drive CS high.
  *
- * Call once before w5500_init(). SystemCoreClock must be valid (it is
+ * Call once before w5500_init_static(). SystemCoreClock must be valid (it is
  * provided by the CMSIS device startup file).
  */
 void w5500_port_stm32_init(void);
