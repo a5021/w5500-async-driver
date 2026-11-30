@@ -13,7 +13,7 @@ versioning: [Semantic Versioning](https://semver.org/).
   - `W5500_POLL_MAX_EVENTS`: `w5500_poll()` event-buffer capacity override.
   - **No dynamic memory at all**: `malloc/free` removed; `w5500_init()`
     removed; `w5500_init_static()` only; `W5500_CONTEXT_SIZE`,
-    `W5500_CONTEXT_STORAGE`, `w5500_context_size()`.
+    `W5500_CONTEXT_STORAGE`, `w5500_context_size()`. `W5500_CONTEXT_STORAGE` is C99 aligned; `W5500_CONTEXT_ALIGN`; `w5500_init_static` rejects misaligned storage (`W5500_ERR_PARAM`).
   - `make size`: size-oriented core build (`-Os`, `-ffunction-sections`,
     `-fdata-sections`, `W5500_MINIMAL`, `ar`, `size`);
     hints `-Wl,--gc-sections`, `-Os`, `-flto`.

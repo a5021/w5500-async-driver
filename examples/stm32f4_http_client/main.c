@@ -16,7 +16,7 @@
 #include "w5500_dns.h"
 #include "w5500_port_stm32.h"
 #include "w5500_http.h"
-static uint8_t w5500_noheap_ctx[W5500_CONTEXT_SIZE];
+static W5500_CONTEXT_STORAGE(w5500_noheap_ctx);
 
 #define DHCP_MEM_BYTES 2048u
 #define DNS_MEM_BYTES  2048u
@@ -189,7 +189,7 @@ int main(void)
     memset(&plat, 0, sizeof(plat));
     w5500_port_stm32_fill_plat(&plat);
 
-    if (w5500_init_static(&g_nic, w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK ||
+    if (w5500_init_static(&g_nic, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK ||
         w5500_check(g_nic) != W5500_OK) {
         for (;;) { }
     }

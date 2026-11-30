@@ -17,7 +17,7 @@ and use the public socket API only; the core does not know about them.
   `w5500_handle_t`. There are no driver globals, so several chips can be
   driven from one image.
 - `w5500_init_static()` is the only constructor; caller storage of
-  `w5500_context_size()` bytes (`W5500_CONTEXT_SIZE`, `W5500_CONTEXT_STORAGE`);
+  `w5500_context_size()` bytes (`W5500_CONTEXT_SIZE`, `W5500_CONTEXT_STORAGE`, `W5500_CONTEXT_ALIGN`); C99 aligned; `w5500_init_static` checks size + alignment;
   no `malloc`/`free`. `w5500_deinit()` resets state, never frees.
 - The platform interface is copied into the context by value; the hooks
   themselves must stay valid forever.

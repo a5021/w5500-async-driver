@@ -33,7 +33,7 @@
  * and is deliberately NOT fuzzed here.
  */
 #include "fuzz_common.h"
-static uint8_t w5500_noheap_ctx[W5500_CONTEXT_SIZE];
+static W5500_CONTEXT_STORAGE(w5500_noheap_ctx);
 
 #define FUZZ_CTX_BUF_SIZE 512u
 #define CANARY_BYTE       0xA5u
@@ -134,9 +134,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         if (h_static != untouched) {
             abort();
         }
-        if (w5500_init_static(&h_malloc, w5500_noheap_ctx, w5500_context_size(), &bad) != W5500_ERR_PARAM ||
-            w5500_init_static(&h_malloc, w5500_noheap_ctx, w5500_context_size(), NULL) != W5500_ERR_PARAM ||
-            w5500_init_static(NULL, w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_ERR_PARAM) {
+        if (w5500_init_static(&h_malloc, &w5500_noheap_ctx, w5500_context_size(), &bad) != W5500_ERR_PARAM ||
+            w5500_init_static(&h_malloc, &w5500_noheap_ctx, w5500_context_size(), NULL) != W5500_ERR_PARAM ||
+            w5500_init_static(NULL, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_ERR_PARAM) {
             abort();
         }
         if (h_malloc != NULL) {
@@ -179,7 +179,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     }
 
     /* --- second no-heap handle -------------------------------------- */
-    if (w5500_init_static(&h_malloc, w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK || h_malloc == NULL) {
+    if (w5500_init_static(&h_malloc, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK || h_malloc == NULL) {
         abort();
     }
     if (w5500_set_timeout(h_malloc, FUZZ_TIMEOUT_MS) != W5500_OK) {

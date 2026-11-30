@@ -10,7 +10,7 @@
 #include "w5500_dns.h"
 #include "../src/w5500_dns_internal.h"
 #include "mock_w5500.h"
-static uint8_t w5500_noheap_ctx[W5500_CONTEXT_SIZE];
+static W5500_CONTEXT_STORAGE(w5500_noheap_ctx);
 
 static int g_failures;
 
@@ -224,7 +224,7 @@ static w5500_handle_t fixture_open(void)
 
     mock_w5500_reset();
     mock_w5500_plat(&plat);
-    if (w5500_init_static(&h, w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK) {
+    if (w5500_init_static(&h, &w5500_noheap_ctx, w5500_context_size(), &plat) != W5500_OK) {
         return NULL;
     }
     return h;

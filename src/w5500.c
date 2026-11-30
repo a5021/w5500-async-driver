@@ -335,6 +335,9 @@ w5500_result_t w5500_init_static(w5500_handle_t *out_handle,
     if (mem_size < sizeof(*ctx)) {
         return W5500_ERR_NOMEM;
     }
+    if (((uintptr_t)mem & (uintptr_t)(W5500_CONTEXT_ALIGN - 1u)) != 0u) {
+        return W5500_ERR_PARAM; /* caller storage must be properly aligned */
+    }
 
     ctx = (struct w5500_context *)mem;
     w5500_context_reset(ctx);

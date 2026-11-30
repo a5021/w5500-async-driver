@@ -74,8 +74,19 @@ typedef struct {
 #ifndef W5500_CONTEXT_SIZE
 #define W5500_CONTEXT_SIZE 256u
 #endif
-/** Caller-owned context storage; no dynamic memory. */
-#define W5500_CONTEXT_STORAGE(name) uint8_t name[W5500_CONTEXT_SIZE]
+/** Required alignment for caller-owned context storage. */
+#ifndef W5500_CONTEXT_ALIGN
+#define W5500_CONTEXT_ALIGN ((size_t)sizeof(void *))
+#endif
+/* C99 aligned caller-owned context storage; no dynamic memory. */
+/** Caller-owned, properly aligned context storage. */
+#define W5500_CONTEXT_STORAGE(name)                                         \
+    union {                                                                 \
+        uint8_t raw[W5500_CONTEXT_SIZE];                                    \
+        long align_long;                                                    \
+        void *align_ptr;                                                    \
+        double align_double;                                                \
+    } name
 /**
  * @brief Create a driver instance using caller-provided storage (no heap).
  * @param out_handle  Receives the new handle on success.

@@ -10,7 +10,7 @@
 #include "w5500_sockets.h"
 #include "w5500_registers.h"
 #include "mock_w5500.h"
-static uint8_t w5500_noheap_ctx[W5500_CONTEXT_SIZE];
+static W5500_CONTEXT_STORAGE(w5500_noheap_ctx);
 
 static int g_failures = 0;
 
@@ -74,7 +74,7 @@ static w5500_handle_t fixture_open(void)
     w5500_handle_t h = NULL;
 
     mock_w5500_plat(&plat);
-    CHECK_EQ(w5500_init_static(&h, w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
+    CHECK_EQ(w5500_init_static(&h, &w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
     CHECK(h != NULL);
     CHECK_EQ(w5500_set_timeout(h, 50u), W5500_OK);
     return h;
@@ -102,7 +102,7 @@ static void test_version_burst_path(void)
     w5500_handle_t h = NULL;
 
     mock_w5500_plat_burst(&plat);
-    CHECK_EQ(w5500_init_static(&h, w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
+    CHECK_EQ(w5500_init_static(&h, &w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
     CHECK_EQ(w5500_check(h), W5500_OK);
     w5500_deinit(h);
 }
@@ -438,7 +438,7 @@ static void test_delay_us_path(void)
 
     mock_w5500_plat(&plat);
     plat.delay_us = test_delay_us_hook;
-    CHECK_EQ(w5500_init_static(&h, w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
+    CHECK_EQ(w5500_init_static(&h, &w5500_noheap_ctx, w5500_context_size(), &plat), W5500_OK);
     CHECK_EQ(w5500_set_timeout(h, 20u), W5500_OK);
     CHECK_EQ(w5500_get_hw_version(h, &ver), W5500_OK);
 
@@ -808,18 +808,26 @@ static void test_static_init(void)
 {
     w5500_plat_if_t plat;
     w5500_handle_t h = NULL;
-    static uint8_t storage[1024];
+    static W5500_CONTEXT_STORAGE(storage);
 
     mock_w5500_plat(&plat);
-    CHECK(w5500_context_size() <= sizeof(storage));
-    CHECK_EQ(w5500_init_static(&h, storage, sizeof(storage), &plat),
+    CHECK(w5500_context_size() <= W5500_CONTEXT_SIZE);
+    CHECK_EQ(w5500_init_static(&h, &storage, w5500_context_size(), &plat),
              W5500_OK);
     CHECK_EQ(w5500_check(h), W5500_OK);
     w5500_deinit(h); /* must not free static storage */
 
     /* Too-small storage is rejected. */
     h = NULL;
-    CHECK_EQ(w5500_init_static(&h, storage, 8u, &plat), W5500_ERR_NOMEM);
+    CHECK_EQ(w5500_init_static(&h, &storage, 8u, &plat), W5500_ERR_NOMEM);
+
+    /* Misaligned caller storage is rejected. */
+    h = NULL;
+    {
+        static uint8_t misaligned[W5500_CONTEXT_SIZE + 1u];
+        CHECK_EQ(w5500_init_static(&h, &misaligned[1], w5500_context_size(),
+                                   &plat), W5500_ERR_PARAM);
+    }
 }
 
 static void test_lock_balance(void)
