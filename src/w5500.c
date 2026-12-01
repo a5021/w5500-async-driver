@@ -492,6 +492,7 @@ w5500_result_t w5500_set_timeout(w5500_handle_t handle, uint32_t timeout_ms)
 
 w5500_result_t w5500_set_stats(w5500_handle_t handle, w5500_stats_t *stats)
 {
+#ifndef W5500_NO_STATS
     if (handle == NULL) {
         return W5500_ERR_PARAM;
     }
@@ -499,11 +500,21 @@ w5500_result_t w5500_set_stats(w5500_handle_t handle, w5500_stats_t *stats)
     handle->stats = stats;
     w5500_unlock(handle);
     return W5500_OK;
+#else
+    (void)handle;
+    (void)stats;
+    return W5500_OK; /* diagnostics disabled in this build */
+#endif
 }
 
 w5500_stats_t *w5500_get_stats(w5500_handle_t handle)
 {
+#ifndef W5500_NO_STATS
     return (handle != NULL) ? handle->stats : NULL;
+#else
+    (void)handle;
+    return NULL;
+#endif
 }
 
 void w5500_stats_reset(w5500_stats_t *stats)
