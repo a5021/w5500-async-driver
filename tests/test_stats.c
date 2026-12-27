@@ -153,6 +153,8 @@ static void test_timeout_and_link(void)
 int main(void)
 {
 #ifdef W5500_NO_STATS
+    CHECK_EQ(w5500_set_stats(NULL, NULL), W5500_ERR_PARAM);
+    CHECK(w5500_get_stats(NULL) == NULL);
     printf("OK: stats tests skipped (W5500_NO_STATS)\n");
     return 0;
 #endif

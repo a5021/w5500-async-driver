@@ -54,6 +54,10 @@ static void test_parse_response(void)
         CHECK_EQ(v != NULL && v[0] == '5', 1);
         v = w5500_http_header_value(out.headers, out.headers_len, "X-Nope", &vlen);
         CHECK(v == NULL);
+        CHECK(w5500_http_header_value(out.headers, out.headers_len, NULL,
+                                      &vlen) == NULL);
+        CHECK(w5500_http_header_value(NULL, 0u, "Content-Length",
+                                      &vlen) == NULL);
     }
 }
 

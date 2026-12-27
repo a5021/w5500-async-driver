@@ -580,6 +580,52 @@ static void test_udp_partial_read(void)
     w5500_deinit(h);
 }
 
+static void test_udp_lost_tail_recovery(void)
+{
+    w5500_handle_t h = fixture_open();
+    w5500_socket_t s = NULL;
+    static const uint8_t first[4] = {1, 2, 3, 4};
+    static const uint8_t second[4] = {5, 6, 7, 8};
+    uint8_t buf[8];
+    uint8_t ip[4];
+    uint16_t n = 0u;
+    uint16_t port = 0u;
+    uint16_t wr;
+
+    evt_reset();
+    CHECK_EQ(w5500_socket_open(h, W5500_PROTO_UDP, 6000u, evt_cb, NULL, &s),
+             W5500_OK);
+    mock_w5500_inject_rx(0, first, sizeof(first));
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    CHECK_EQ(w5500_socket_recv(s, buf, 2u, &n), W5500_OK);
+    CHECK_EQ(n, 2u);
+
+    /* Chip loses the unread half: RX_RD catches up with RX_WR (empty). */
+    wr = (uint16_t)(((uint16_t)g_mock.sreg[0][W5500_Sn_RX_WR] << 8) |
+                    g_mock.sreg[0][W5500_Sn_RX_WR + 1u]);
+    g_mock.sreg[0][W5500_Sn_RX_RD] = (uint8_t)(wr >> 8);
+    g_mock.sreg[0][W5500_Sn_RX_RD + 1u] = (uint8_t)(wr & 0xFFu);
+    memset(ip, 0, sizeof(ip));
+    CHECK_EQ(w5500_socket_recvfrom(s, buf, sizeof(buf), &n, ip, &port),
+             W5500_OK);
+    CHECK_EQ(n, 0u);
+
+    /* The next datagram starts with a fresh 8-byte header. */
+    mock_w5500_inject_rx(0, second, sizeof(second));
+    memset(ip, 0, sizeof(ip));
+    port = 0u;
+    CHECK_EQ(w5500_socket_recvfrom(s, buf, sizeof(buf), &n, ip, &port),
+             W5500_OK);
+    CHECK_EQ(n, 4u);
+    CHECK_EQ(buf[0], 5);
+    CHECK_EQ(buf[3], 8);
+    CHECK_EQ(ip[0], 10u);
+    CHECK_EQ(ip[3], 1u);
+    CHECK_EQ(port, 5000u);
+    CHECK_EQ(w5500_socket_close(s), W5500_OK);
+    w5500_deinit(h);
+}
+
 static void test_open_timeout_stuck_cr(void)
 {
     w5500_handle_t h = fixture_open();
@@ -1087,6 +1133,7 @@ int main(void)
     test_socket_buffers_asym();
     test_udp_zero_length();
     test_udp_partial_read();
+    test_udp_lost_tail_recovery();
     test_half_close_keeps_data();
     test_timeout_discards_data();
 #ifndef W5500_READ16_STABLE_SINGLE

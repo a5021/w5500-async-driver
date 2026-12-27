@@ -484,6 +484,11 @@ w5500_result_t w5500_socket_recvfrom(w5500_socket_t sock,
         return rc;
     }
     if (avail == 0u) {
+        if (is_udp && sock->udp_remaining != 0u) {
+            /* The rest of a partially read datagram is gone (chip reset or
+               buffer rewind): resync on the next datagram header. */
+            sock->udp_remaining = 0u;
+        }
         w5500_unlock(h);
         return W5500_OK;
     }
@@ -542,6 +547,7 @@ w5500_result_t w5500_socket_recvfrom(w5500_socket_t sock,
         /* A previous call read part of this datagram: its header was already
            consumed, so the remaining bytes start at Sn_RX_RD. */
         if (sock->udp_remaining > avail) {
+            sock->udp_remaining = 0u; /* chip lost bytes; resync next header */
             w5500_unlock(h);
             return W5500_ERR_STATE;
         }

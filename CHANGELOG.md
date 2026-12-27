@@ -51,6 +51,11 @@ versioning: [Semantic Versioning](https://semver.org/).
 - UDP `recvfrom()` reports the datagram source on every chunk and no longer
   overwrites it with the TCP `Sn_DIPR`/`Sn_DPORT` latch.
 - MQTT `w5500_mqtt_parse()` rejects a NULL `consumed` pointer.
+- UDP partial-read state resets when the chip loses the unread datagram tail.
+- `w5500_http_header_value()` returns NULL for a NULL header buffer or name.
+- `w5500_set_stats(NULL, ...)` returns `W5500_ERR_PARAM` in every build,
+  including `W5500_NO_STATS`.
+- `W5500_MQTT_PKT_MAX` must be 2..65535; other values fail at compile time.
   - DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
     656 B in the `-Os` stack-usage report.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument

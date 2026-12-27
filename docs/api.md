@@ -151,8 +151,8 @@ Notes:
 `bytes_received`, `datagrams_sent` and `datagrams_received`. The caller owns
 the storage; counters are plain `uint32_t` increments and need no locking
 beyond the driver's own hooks. Build with `W5500_NO_STATS` to compile the
-pointer and all increments out (`set_stats` becomes a no-op, `get_stats`
-returns NULL).
+pointer and all increments out (`set_stats` accepts a non-NULL handle as a
+no-op, `get_stats` returns NULL; both still reject a NULL handle/return NULL).
 
 ## DHCP (`include/w5500_dhcp.h`)
 

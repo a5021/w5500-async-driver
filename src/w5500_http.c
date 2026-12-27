@@ -22,8 +22,13 @@ static const char *http_reason(uint16_t status)
 const char *w5500_http_header_value(const uint8_t *headers, uint16_t len,
                               const char *name, uint16_t *value_len)
 {
-    size_t nlen = strlen(name);
+    size_t nlen;
     uint16_t off = 0u;
+
+    if (headers == NULL || name == NULL) {
+        return NULL;
+    }
+    nlen = strlen(name);
 
     while ((uint32_t)off < (uint32_t)len) {
         uint16_t line_end = off;

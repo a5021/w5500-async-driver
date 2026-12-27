@@ -108,8 +108,10 @@ events are consumed before a protocol tries to transmit again.
   address/port and limits the read to one datagram's payload. A partial read
   keeps the rest of the datagram in the slot (`udp_remaining`) together with
   its source address/port, so the next `recv()`/`recvfrom()` continues the
-  payload and reports the same peer without re-reading the header. TCP instead
-  latches the peer in `Sn_DIPR`/`Sn_DPORT` before consuming data.
+  payload and reports the same peer without re-reading the header. If the
+  chip loses the unread tail (`Sn_RX_RSR == 0` or less than `udp_remaining`),
+  the partial state is dropped so the next datagram parses from its header.
+  TCP instead latches the peer in `Sn_DIPR`/`Sn_DPORT` before consuming data.
   A zero-length UDP datagram raises `DATA_RECEIVED` with `Sn_RX_RSR == 8`
   (header only), so `recv` returns 0 bytes - treat that as an empty datagram,
   not an error.
