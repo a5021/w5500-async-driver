@@ -62,8 +62,9 @@ struct w5500_dns {
 #ifndef W5500_DNS_NO_CACHE
     dns_cache_entry_t cache[DNS_CACHE_SLOTS];
 #endif
-    uint8_t           rx[DNS_MAX_PKT];
-    uint8_t           tx[DNS_MAX_PKT];
+    /* One buffer: a query is copied into the chip by sendto(), so the same
+       bytes are free for the reply; retries rebuild the query first. */
+    uint8_t           pkt[DNS_MAX_PKT];
 };
 
 /* ------------------------------------------------------------------ */
@@ -347,11 +348,11 @@ int w5500_dns_parse_response(const uint8_t *pkt, uint16_t len, uint16_t qid,
 
 static uint16_t dns_build_query(struct w5500_dns *d)
 {
-    uint8_t *b = d->tx;
+    uint8_t *b = d->pkt;
     const char *p = d->name;
     uint16_t off = DNS_HEADER_LEN;
 
-    memset(b, 0, sizeof(d->tx));
+    memset(b, 0, sizeof(d->pkt));
     b[0] = (uint8_t)(d->qid >> 8);
     b[1] = (uint8_t)d->qid;
     b[2] = 0x01u; /* RD */
@@ -631,7 +632,7 @@ w5500_result_t w5500_dns_start(w5500_dns_t *dns, const char *name,
     dns->t_last = now_ms;
 
     len = dns_build_query(dns);
-    rc = w5500_socket_sendto(dns->sock, dns->server, DNS_SERVER_PORT, dns->tx,
+    rc = w5500_socket_sendto(dns->sock, dns->server, DNS_SERVER_PORT, dns->pkt,
                              len, &sent);
     if (rc == W5500_ERR_BUSY) {
         return W5500_OK; /* retried from poll() on the next tick */
@@ -658,8 +659,8 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
 
     while (packets < 4u) {
         uint16_t n = 0u;
-        w5500_result_t rc = w5500_socket_recv(dns->sock, dns->rx,
-                                              (uint16_t)sizeof(dns->rx), &n);
+        w5500_result_t rc = w5500_socket_recv(dns->sock, dns->pkt,
+                                              (uint16_t)sizeof(dns->pkt), &n);
         if (rc != W5500_OK) {
             return rc;
         }
@@ -667,9 +668,9 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
             break;
         }
         if (n >= DNS_HEADER_LEN &&
-            ((((uint16_t)dns->rx[0] << 8) | dns->rx[1]) == dns->qid)) {
-            uint16_t flags = (uint16_t)(((uint16_t)dns->rx[2] << 8) |
-                                        dns->rx[3]);
+            ((((uint16_t)dns->pkt[0] << 8) | dns->pkt[1]) == dns->qid)) {
+            uint16_t flags = (uint16_t)(((uint16_t)dns->pkt[2] << 8) |
+                                        dns->pkt[3]);
 
             if ((flags & 0x8000u) != 0u && (flags & 0x000Fu) != 0u) {
                 dns_finish(dns, NULL, 0u, W5500_ERR_STATE); /* NXDOMAIN */
@@ -679,7 +680,7 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
                 w5500_dns_addr_t addrs[W5500_DNS_MAX_ADDRS];
                 uint8_t count = 0u;
 
-                if (w5500_dns_parse_response_ex(dns->rx, n, dns->qid,
+                if (w5500_dns_parse_response_ex(dns->pkt, n, dns->qid,
                                                 dns->name, addrs,
                                                 (uint8_t)W5500_DNS_MAX_ADDRS,
                                                 &count) == 0 && count > 0u) {
@@ -707,7 +708,7 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
         }
         len = dns_build_query(dns);
         rc = w5500_socket_sendto(dns->sock, dns->server, DNS_SERVER_PORT,
-                                 dns->tx, len, &sent);
+                                 dns->pkt, len, &sent);
         if (rc != W5500_OK && rc != W5500_ERR_BUSY) {
             dns_finish(dns, NULL, 0u, rc);
             return W5500_OK;
