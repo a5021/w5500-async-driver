@@ -118,7 +118,7 @@ int w5500_mqtt_parse(const uint8_t *buf, uint16_t len,
         return -1;
     }
     total32 = (uint32_t)hdr + (uint32_t)remain;
-    if (total32 > (uint32_t)len || out == NULL) {
+    if (total32 > (uint32_t)len || out == NULL || consumed == NULL) {
         return -1;
     }
     total = (uint16_t)total32;

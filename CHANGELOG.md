@@ -50,6 +50,7 @@ versioning: [Semantic Versioning](https://semver.org/).
   ignoring them.
 - UDP `recvfrom()` reports the datagram source on every chunk and no longer
   overwrites it with the TCP `Sn_DIPR`/`Sn_DPORT` latch.
+- MQTT `w5500_mqtt_parse()` rejects a NULL `consumed` pointer.
   - DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
     656 B in the `-Os` stack-usage report.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument

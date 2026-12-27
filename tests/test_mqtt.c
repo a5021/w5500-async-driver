@@ -101,6 +101,7 @@ static void test_codec(void)
         CHECK_EQ(w5500_mqtt_parse(wrap_len, sizeof(wrap_len), &pkt,
                                   &consumed), -1);
         CHECK_EQ(w5500_mqtt_parse(NULL, 0u, &pkt, &consumed), -1);
+        CHECK_EQ(w5500_mqtt_parse(buf, n, &pkt, NULL), -1);
     }
     /* SUBSCRIBE and PINGREQ. */
     n = w5500_mqtt_build_subscribe(buf, sizeof(buf), "a/b", 7u, 1u);
