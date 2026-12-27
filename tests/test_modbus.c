@@ -443,6 +443,34 @@ static void test_server_callback_exception(void)
     w5500_deinit(h);
 }
 
+static void test_server_storage_sizing(void)
+{
+    static W5500_STORAGE(mem, 4096);
+    w5500_handle_t h = fixture_open();
+    w5500_modbus_server_t *srv = NULL;
+    size_t need1 = w5500_modbus_server_size_for(1u);
+    size_t need4 = w5500_modbus_server_size_for(4u);
+
+    CHECK(need1 > 0u);
+    CHECK(need1 < need4);
+    CHECK_EQ(need4, w5500_modbus_server_size());
+    CHECK_EQ(w5500_modbus_server_size_for(0u), 0u);
+    CHECK_EQ(w5500_modbus_server_size_for(5u), 0u);
+    CHECK(need1 <= sizeof(mem));
+    CHECK_EQ(w5500_modbus_server_init(&srv, mem.raw, need1 - 1u, h, 502u, 1u,
+                                      map_read, map_write, NULL),
+             W5500_ERR_NOMEM);
+    CHECK_EQ(w5500_modbus_server_init(&srv, mem.raw, need1, h, 502u, 1u,
+                                      map_read, map_write, NULL),
+             W5500_OK);
+    CHECK(srv != NULL);
+    CHECK_EQ(w5500_modbus_server_start(srv), W5500_OK);
+    (void)w5500_poll(h);
+    (void)w5500_modbus_server_poll(srv);
+    w5500_modbus_server_stop(srv);
+    w5500_deinit(h);
+}
+
 /* ------------------------------------------------------------------ */
 /* Client                                                              */
 /* ------------------------------------------------------------------ */
@@ -619,6 +647,7 @@ int main(void)
     test_builders();
     test_server_read_write();
     test_server_callback_exception();
+    test_server_storage_sizing();
     test_client_read();
     test_client_write_and_exception();
     test_client_timeout();

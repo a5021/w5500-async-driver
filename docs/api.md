@@ -206,8 +206,9 @@ Callback delivers Unix time (`OK`) or `ERR_TIMEOUT`/`ERR_STATE`.
 
 | Function | Purpose |
 |----------|---------|
-| `w5500_modbus_server_size()` | Storage bytes |
-| `w5500_modbus_server_init(&s, mem, size, chip, port, max_clients, read_cb, write_cb, user)` | Initialize (1..4 listeners) |
+| `w5500_modbus_server_size()` | Storage bytes for the maximum of four listeners |
+| `w5500_modbus_server_size_for(max_clients)` | Exact storage bytes for 1..4 listeners (0 if invalid) |
+| `w5500_modbus_server_init(&s, mem, size, chip, port, max_clients, read_cb, write_cb, user)` | Initialize (1..4 listeners; `size >= size_for(max_clients)`) |
 | `w5500_modbus_server_start(s)` | Open and listen |
 | `w5500_modbus_server_poll(s)` | Accept, reassemble ADUs, answer |
 | `w5500_modbus_server_stop(s)` | Close all sockets |

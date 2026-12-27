@@ -112,6 +112,9 @@ own schedule.
 - `w5500_modbus_server_init(..., port, max_clients, read_cb, write_cb, user)`
   with `max_clients` in 1..4 opens that many listeners on the same port (each
   can carry one client). TCP no-delay is enabled for every listener.
+  Storage is sized per server: `w5500_modbus_server_size_for(max_clients)`
+  (576 B for 1 listener, 2184 B for 4 on 64-bit); `w5500_modbus_server_size()`
+  remains the size for the maximum of four.
 - Requests are reassembled from the TCP stream using the MBAP length field.
   A frame with an illegal MBAP length or an inconsistent PDU drops that
   client; `poll()` reopens a listener for the next connection.

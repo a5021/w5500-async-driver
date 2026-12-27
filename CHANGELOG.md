@@ -27,6 +27,10 @@ versioning: [Semantic Versioning](https://semver.org/).
     the request first): `w5500_dhcp_size()` 1240 -> 664 B on 64-bit.
   - SNTP client uses one packet buffer; the fixed request is rebuilt per
     send: `w5500_sntp_size()` 144 -> 96 B on 64-bit.
+  - `w5500_modbus_server_size_for(max_clients)`: server storage is sized to
+    the configured listener count (576 B for 1, 2184 B for 4 on 64-bit);
+    `w5500_modbus_server_init` checks only the required bytes, and
+    `w5500_modbus_server_size()` stays the size for four.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
     `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
     (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,

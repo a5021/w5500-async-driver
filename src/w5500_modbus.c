@@ -249,7 +249,7 @@ struct w5500_modbus_server {
     w5500_mb_read_cb  read_cb;
     w5500_mb_write_cb write_cb;
     void           *user;
-    mb_session_t    s[MODBUS_MAX_CLIENTS];
+    mb_session_t    s[]; /* max_clients entries; storage sized by size_for() */
 };
 
 static uint8_t mb_exception_for(w5500_result_t rc)
@@ -443,9 +443,18 @@ static int mb_server_rx(struct w5500_modbus_server *srv, mb_session_t *s)
     return 0;
 }
 
+size_t w5500_modbus_server_size_for(uint8_t max_clients)
+{
+    if (max_clients == 0u || max_clients > MODBUS_MAX_CLIENTS) {
+        return 0u;
+    }
+    return offsetof(struct w5500_modbus_server, s) +
+           (size_t)max_clients * sizeof(mb_session_t);
+}
+
 size_t w5500_modbus_server_size(void)
 {
-    return sizeof(struct w5500_modbus_server);
+    return w5500_modbus_server_size_for(MODBUS_MAX_CLIENTS);
 }
 
 w5500_result_t w5500_modbus_server_init(w5500_modbus_server_t **out_srv,
@@ -459,6 +468,7 @@ w5500_result_t w5500_modbus_server_init(w5500_modbus_server_t **out_srv,
                                         void *user_arg)
 {
     struct w5500_modbus_server *srv;
+    size_t need;
     w5500_result_t rc;
 
     if (out_srv == NULL || mem == NULL || chip == NULL || port == 0u ||
@@ -466,12 +476,13 @@ w5500_result_t w5500_modbus_server_init(w5500_modbus_server_t **out_srv,
         max_clients > MODBUS_MAX_CLIENTS) {
         return W5500_ERR_PARAM;
     }
-    rc = w5500_storage_check(mem, mem_size, sizeof(*srv));
+    need = w5500_modbus_server_size_for(max_clients);
+    rc = w5500_storage_check(mem, mem_size, need);
     if (rc != W5500_OK) {
         return rc;
     }
     srv = (struct w5500_modbus_server *)mem;
-    memset(srv, 0, sizeof(*srv));
+    memset(srv, 0, need);
     srv->chip = chip;
     srv->port = port;
     srv->max_clients = max_clients;

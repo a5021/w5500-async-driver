@@ -50,7 +50,9 @@ typedef w5500_result_t (*w5500_mb_write_cb)(uint8_t unit, uint16_t addr,
                                             const uint16_t *regs,
                                             void *user_arg);
 
-/** Bytes required for one server instance. */
+/** Bytes required for a server with @p max_clients listeners (1..4; 0 if invalid). */
+size_t w5500_modbus_server_size_for(uint8_t max_clients);
+/** Bytes required for a server with the maximum of four listeners. */
 size_t w5500_modbus_server_size(void);
 
 /**
