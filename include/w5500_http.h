@@ -3,8 +3,9 @@
  * @brief Minimal HTTP/1.0-1.1 message codec (no heap, no MCU/W5500 deps).
  *
  * Scope (deliberately small):
- *   - responses with a status line, headers and Content-Length body
- *   - GET requests and a server-side request-line parser
+ *   - responses with an HTTP/1.0-1.1 three-digit status line, headers and
+ *     Content-Length body
+ *   - GET requests and a server-side request-line parser (method/path <= 255)
  *   - no TLS, no chunked transfer, no keep-alive (one request per socket)
  *   - if Content-Length exceeds the caller's buffer, the body is truncated
  *     and the `truncated` flag is set
@@ -66,6 +67,7 @@ int w5500_http_parse_request_line(const uint8_t *buf, uint16_t len,
 
 /**
  * @brief Build "HTTP/1.0 <status> <reason>\r\nContent-Type: ...\r\n\r\n<body>".
+ * @return Bytes written, or 0 for NULL pointers, invalid status or small cap.
  */
 uint16_t w5500_http_build_response(uint8_t *buf, uint16_t cap, uint16_t status,
                              const char *content_type,

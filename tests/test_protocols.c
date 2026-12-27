@@ -252,6 +252,85 @@ static void test_dhcp_flow(void)
     CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
 }
 
+static void test_dhcp_busy_send(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h = fixture_open();
+    w5500_dhcp_t *d = NULL;
+    uint8_t mac[6] = {0x02, 4, 4, 4, 4, 4};
+    uint32_t t;
+
+    g_dhcp_events = 0u;
+    CHECK_EQ(w5500_dhcp_init(&d, mem, sizeof(mem), h, mac, dhcp_cb, NULL),
+             W5500_OK);
+    g_mock.send_stall = 1u;
+    CHECK_EQ(w5500_dhcp_start(d, 0u), W5500_OK);
+    CHECK_EQ(g_mock.last_sent_len[0], 0u);
+
+    /* A pending SEND must not burn retry attempts while the lease is pending. */
+    for (t = 4000u; t <= 16000u; t += 4000u) {
+        CHECK_EQ(w5500_poll(h), W5500_OK);
+        CHECK_EQ(w5500_dhcp_poll(d, t), W5500_OK);
+        CHECK_EQ(g_dhcp_events, 0u);
+    }
+    CHECK_EQ(g_mock.sreg[0][W5500_Sn_SR], W5500_SOCK_UDP);
+
+    g_mock.send_stall = 0u;
+    mock_w5500_complete_send(0);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    CHECK_EQ(w5500_dhcp_poll(d, 16000u), W5500_OK);
+    CHECK(g_mock.last_sent_len[0] >= 240u);
+    CHECK_EQ(g_mock.last_sent[0][242], 1u);
+    CHECK_EQ(g_dhcp_events, 0u);
+
+    w5500_dhcp_stop(d);
+    w5500_deinit(h);
+}
+
+static void test_dhcp_tx_full_waits(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h = fixture_open();
+    w5500_dhcp_t *d = NULL;
+    uint8_t mac[6] = {0x02, 5, 5, 5, 5, 5};
+    uint16_t rd;
+    uint16_t wr;
+    uint16_t sz;
+
+    g_dhcp_events = 0u;
+    CHECK_EQ(w5500_dhcp_init(&d, mem, sizeof(mem), h, mac, dhcp_cb, NULL),
+             W5500_OK);
+    CHECK_EQ(w5500_dhcp_start(d, 0u), W5500_OK);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+
+    /* Leave only 16 bytes of TX space: the retry must not send a truncated
+       DHCP packet. */
+    rd = (uint16_t)(((uint16_t)g_mock.sreg[0][W5500_Sn_TX_RD] << 8) |
+                    g_mock.sreg[0][W5500_Sn_TX_RD + 1u]);
+    sz = g_mock.sreg[0][W5500_Sn_TXBUF_SIZE];
+    if (sz != 1u && sz != 2u && sz != 4u && sz != 8u && sz != 16u) {
+        sz = 2u; /* mock default when the register is unset */
+    }
+    sz = (uint16_t)(sz * 1024u);
+    wr = (uint16_t)(rd + sz - 16u);
+    g_mock.sreg[0][W5500_Sn_TX_WR] = (uint8_t)(wr >> 8);
+    g_mock.sreg[0][W5500_Sn_TX_WR + 1u] = (uint8_t)wr;
+    g_mock.last_sent_len[0] = 0u;
+    CHECK_EQ(w5500_dhcp_poll(d, 4000u), W5500_OK);
+    CHECK_EQ(g_mock.last_sent_len[0], 0u);
+
+    /* Space is back: the same retry timer sends the full DISCOVER. */
+    g_mock.sreg[0][W5500_Sn_TX_WR] = (uint8_t)(rd >> 8);
+    g_mock.sreg[0][W5500_Sn_TX_WR + 1u] = (uint8_t)rd;
+    CHECK_EQ(w5500_dhcp_poll(d, 4000u), W5500_OK);
+    CHECK(g_mock.last_sent_len[0] >= 240u);
+    CHECK_EQ(g_mock.last_sent[0][242], 1u);
+    CHECK_EQ(g_dhcp_events, 0u);
+
+    w5500_dhcp_stop(d);
+    w5500_deinit(h);
+}
+
 static void test_dhcp_renew_unicast_and_nak(void)
 {
     static uint8_t mem[4096];
@@ -262,8 +341,10 @@ static void test_dhcp_renew_unicast_and_nak(void)
     static const uint8_t mask[4] = {255, 255, 255, 0};
     static const uint8_t gw[4] = {10, 0, 0, 1};
     static const uint8_t dns_srv[4] = {10, 0, 0, 2};
+    static const uint8_t zero[4] = {0, 0, 0, 0};
     uint8_t reply[512];
     uint8_t xid[4];
+    uint8_t got[4];
     uint16_t len;
     uint32_t now = 1000u;
 
@@ -299,6 +380,122 @@ static void test_dhcp_renew_unicast_and_nak(void)
     CHECK_EQ(w5500_dhcp_poll(d, now), W5500_OK);
     CHECK_EQ(g_mock.last_sent[0][242], 1u); /* DISCOVER */
     CHECK_EQ(g_dhcp_events, 1u);             /* no extra event */
+    CHECK_EQ(w5500_get_ip(h, got), W5500_OK);
+    CHECK_EQ(memcmp(got, zero, 4u), 0);
+    CHECK_EQ(w5500_dhcp_get_config(d, got, NULL, NULL, NULL), W5500_OK);
+    CHECK_EQ(memcmp(got, zero, 4u), 0);
+
+    w5500_dhcp_stop(d);
+    w5500_deinit(h);
+}
+
+static void test_dhcp_expiry_clears_lease(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h = fixture_open();
+    w5500_dhcp_t *d = NULL;
+    uint8_t mac[6] = {0x02, 6, 6, 6, 6, 6};
+    static const uint8_t ip[4] = {10, 0, 0, 77};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t gw[4] = {10, 0, 0, 1};
+    static const uint8_t dns[4] = {10, 0, 0, 2};
+    static const uint8_t zero[4] = {0, 0, 0, 0};
+    uint8_t reply[512];
+    uint8_t xid[4];
+    uint8_t got[4];
+    uint16_t len;
+
+    g_dhcp_events = 0u;
+    CHECK_EQ(w5500_dhcp_init(&d, mem, sizeof(mem), h, mac, dhcp_cb, NULL),
+             W5500_OK);
+    CHECK_EQ(w5500_dhcp_start(d, 0u), W5500_OK);
+    memcpy(xid, g_mock.last_sent[0] + 4, 4u);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+
+    len = build_reply(reply, 2u, xid, ip, mask, gw, dns, 120u, gw);
+    mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    len = build_reply(reply, 5u, xid, ip, mask, gw, dns, 120u, gw);
+    mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
+    CHECK_EQ(g_dhcp_events, 1u);
+    CHECK_EQ(w5500_get_ip(h, got), W5500_OK);
+    CHECK_EQ(memcmp(got, ip, 4u), 0);
+
+    /* Clock jump past both T1 and T2 goes straight to DISCOVER and clears
+       the expired lease from the chip and get_config(). */
+    CHECK_EQ(w5500_dhcp_poll(d, 200000u), W5500_OK);
+    CHECK_EQ(g_dhcp_events, 1u);
+    CHECK_EQ(g_mock.last_sent[0][242], 1u); /* DISCOVER, not RENEW */
+    CHECK_EQ(w5500_get_ip(h, got), W5500_OK);
+    CHECK_EQ(memcmp(got, zero, 4u), 0);
+    CHECK_EQ(w5500_get_gateway(h, got), W5500_OK);
+    CHECK_EQ(memcmp(got, zero, 4u), 0);
+    CHECK_EQ(w5500_dhcp_get_config(d, got, NULL, NULL, NULL), W5500_OK);
+    CHECK_EQ(memcmp(got, zero, 4u), 0);
+    CHECK_EQ(w5500_dhcp_get_config(d, NULL, NULL, NULL, got), W5500_OK);
+    CHECK_EQ(memcmp(got, zero, 4u), 0);
+
+    w5500_dhcp_stop(d);
+    w5500_deinit(h);
+    CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
+}
+
+static void test_dhcp_reply_validation(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h = fixture_open();
+    w5500_dhcp_t *d = NULL;
+    uint8_t mac[6] = {0x02, 7, 7, 7, 7, 7};
+    static const uint8_t ip[4] = {10, 0, 0, 77};
+    static const uint8_t mask[4] = {255, 255, 255, 0};
+    static const uint8_t gw[4] = {10, 0, 0, 1};
+    static const uint8_t dns[4] = {10, 0, 0, 2};
+    static const uint8_t bad_srv[4] = {10, 0, 0, 9};
+    static const uint8_t zero_srv[4] = {0, 0, 0, 0};
+    uint8_t reply[512];
+    uint8_t xid[4];
+    uint16_t len;
+
+    g_dhcp_events = 0u;
+    CHECK_EQ(w5500_dhcp_init(&d, mem, sizeof(mem), h, mac, dhcp_cb, NULL),
+             W5500_OK);
+    CHECK_EQ(w5500_dhcp_start(d, 0u), W5500_OK);
+    memcpy(xid, g_mock.last_sent[0] + 4, 4u);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+
+    /* OFFER with an all-zero server id is ignored. */
+    len = build_reply(reply, 2u, xid, ip, mask, gw, dns, 120u, zero_srv);
+    mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
+    CHECK_EQ(g_mock.last_sent[0][242], 1u); /* still DISCOVER */
+
+    len = build_reply(reply, 2u, xid, ip, mask, gw, dns, 120u, gw);
+    mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
+    CHECK_EQ(g_mock.last_sent[0][242], 3u); /* REQUEST */
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+
+    len = build_reply(reply, 5u, xid, ip, mask, gw, dns, 120u, gw);
+    mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
+    CHECK_EQ(g_dhcp_events, 1u);
+
+    /* Renew ACK from another server id is ignored. */
+    CHECK_EQ(w5500_dhcp_poll(d, 60000u), W5500_OK);
+    CHECK_EQ(g_mock.last_sent[0][242], 3u);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    len = build_reply(reply, 5u, xid, ip, mask, gw, dns, 120u, bad_srv);
+    mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_dhcp_poll(d, 60000u), W5500_OK);
+    CHECK_EQ(g_dhcp_events, 1u);
+
+    len = build_reply(reply, 5u, xid, ip, mask, gw, dns, 120u, gw);
+    mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_dhcp_poll(d, 60000u), W5500_OK);
+    CHECK_EQ(g_dhcp_events, 2u);
+    CHECK_EQ(g_dhcp_last, W5500_DHCP_EVENT_RENEWED);
 
     w5500_dhcp_stop(d);
     w5500_deinit(h);
@@ -706,6 +903,10 @@ int main(void)
     test_dhcp_flow();
     test_dhcp_nak_and_timeout();
     test_dhcp_renew_unicast_and_nak();
+    test_dhcp_busy_send();
+    test_dhcp_tx_full_waits();
+    test_dhcp_expiry_clears_lease();
+    test_dhcp_reply_validation();
     test_dns_parse();
     test_dns_query_and_answer();
     test_dns_timeout();

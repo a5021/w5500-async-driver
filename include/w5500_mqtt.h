@@ -1,11 +1,12 @@
 /**
  * @file w5500_mqtt.h
- * @brief Minimal MQTT 3.1.1 client (QoS 0) for the async W5500 driver.
+ * @brief Minimal MQTT 3.1.1 client for the async W5500 driver.
  *
- * One TCP socket, caller-owned state, tick-driven, no heap. PINGREQ keeps an
- * established session alive; after a disconnect the caller must call
+ * One TCP socket, caller-owned state, tick-driven, no heap. Outbound PUBLISH
+ * is QoS 0; inbound QoS 1 PUBLISH is acknowledged with PUBACK. PINGREQ keeps
+ * an established session alive; after a disconnect the caller must call
  * w5500_mqtt_connect() again. Inbound PUBLISH arrives through a callback.
- * No TLS, QoS 1/2 or retained publishing.
+ * No TLS, QoS 2 or outbound QoS 1 publishing.
  */
 #ifndef W5500_MQTT_H
 #define W5500_MQTT_H

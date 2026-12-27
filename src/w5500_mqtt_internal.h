@@ -19,6 +19,9 @@
 #define W5500_MQTT_CONNACK     2u
 #define W5500_MQTT_PUBLISH     3u
 #define W5500_MQTT_PUBACK      4u
+#define W5500_MQTT_PUBREC      5u
+#define W5500_MQTT_PUBREL      6u
+#define W5500_MQTT_PUBCOMP     7u
 #define W5500_MQTT_SUBSCRIBE   8u
 #define W5500_MQTT_SUBACK      9u
 #define W5500_MQTT_UNSUBSCRIBE 10u

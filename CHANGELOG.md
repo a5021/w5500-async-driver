@@ -56,6 +56,17 @@ versioning: [Semantic Versioning](https://semver.org/).
 - `w5500_set_stats(NULL, ...)` returns `W5500_ERR_PARAM` in every build,
   including `W5500_NO_STATS`.
 - `W5500_MQTT_PKT_MAX` must be 2..65535; other values fail at compile time.
+- MQTT: reassemble fragmented inbound frames, reject oversized frames with
+  ERROR, guard callback reentrancy, acknowledge inbound QoS 1 with PUBACK,
+  and reject invalid fixed-header flags/QoS 3. A `poll()` before TCP
+  connect completes no longer tears down the session.
+- DHCP: a busy SEND or short TX buffer defers retransmission instead of
+  consuming attempts or sending a truncated packet; expired/NAK leases are
+  cleared from the chip and `get_config()`; large clock jumps go straight to
+  DISCOVER; zero server ids and mismatched renew ACKs are ignored.
+- HTTP: builders reject NULL inputs and invalid status codes; response
+  status requires HTTP/1.0|1.1 and exactly three digits; request method/path
+  longer than 255 bytes are rejected.
   - DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
     656 B in the `-Os` stack-usage report.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument

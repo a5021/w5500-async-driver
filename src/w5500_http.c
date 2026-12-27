@@ -103,7 +103,8 @@ int w5500_http_parse_response(const uint8_t *buf, uint16_t len,
     if (sep_found == 0u) {
         return -1;
     }
-    if (memcmp(buf, "HTTP/1.", 7u) != 0) {
+    if (memcmp(buf, "HTTP/1.", 7u) != 0 ||
+        (buf[7] != '0' && buf[7] != '1') || buf[8] != ' ') {
         return -1;
     }
     {
@@ -112,9 +113,12 @@ int w5500_http_parse_response(const uint8_t *buf, uint16_t len,
             return -1;
         }
         for (; p < sep && buf[p] >= '0' && buf[p] <= '9'; p++) {
+            if (p >= 12u) {
+                return -1; /* status code has more than three digits */
+            }
             status = (uint16_t)(status * 10u + (uint16_t)(buf[p] - '0'));
         }
-        if (p >= sep || status == 0u || buf[p] != ' ') {
+        if (p != 12u || status == 0u || buf[p] != ' ') {
             return -1;
         }
         out->reason = (const char *)(buf + p + 1u); /* skip the space */
@@ -161,13 +165,19 @@ uint16_t w5500_http_build_get(uint8_t *buf, uint16_t cap, const char *path,
     static const char p1[] = "GET ";
     static const char p2[] = " HTTP/1.0\r\nHost: ";
     static const char p3[] = "\r\n\r\n";
-    size_t lp = strlen(path);
-    size_t lh = strlen(host);
-    size_t total = sizeof(p1) - 1u + lp + sizeof(p2) - 1u + lh +
-                   sizeof(p3) - 1u;
+    size_t lp;
+    size_t lh;
+    size_t total;
     uint16_t off = 0u;
 
-    if (buf == NULL || total > cap) {
+    if (buf == NULL || path == NULL || host == NULL) {
+        return 0u;
+    }
+    lp = strlen(path);
+    lh = strlen(host);
+    total = sizeof(p1) - 1u + lp + sizeof(p2) - 1u + lh +
+            sizeof(p3) - 1u;
+    if (total > cap) {
         return 0u;
     }
     memcpy(buf, p1, sizeof(p1) - 1u);
@@ -209,7 +219,8 @@ int w5500_http_parse_request_line(const uint8_t *buf, uint16_t len,
     if ((uint32_t)path_end + 8u > (uint32_t)len) {
         return -1;
     }
-    if (memcmp(buf + path_end, " HTTP/1.", 8u) != 0) {
+    if (memcmp(buf + path_end, " HTTP/1.", 8u) != 0 ||
+        method_end > 255u || (uint16_t)(path_end - path_start) > 255u) {
         return -1;
     }
     out->method = (const char *)buf;
@@ -227,21 +238,28 @@ uint16_t w5500_http_build_response(uint8_t *buf, uint16_t cap, uint16_t status,
     static const char p2[] = "\r\nContent-Type: ";
     static const char p3[] = "\r\nContent-Length: ";
     static const char p4[] = "\r\n\r\n";
-    const char *reason = http_reason(status);
-    size_t reason_len = strlen(reason);
-    size_t ct_len = strlen(content_type);
+    const char *reason;
+    size_t reason_len;
+    size_t ct_len;
     size_t num_len = 1u;
     uint32_t v = body_len;
     size_t total;
     uint16_t off = 0u;
 
+    if (buf == NULL || content_type == NULL || status == 0u ||
+        status > 999u || (body_len != 0u && body == NULL)) {
+        return 0u;
+    }
+    reason = http_reason(status);
+    reason_len = strlen(reason);
+    ct_len = strlen(content_type);
     while (v >= 10u) {
         num_len++;
         v /= 10u;
     }
     total = sizeof(p1) - 1u + 3u + 1u + reason_len + sizeof(p2) - 1u +
             ct_len + sizeof(p3) - 1u + num_len + sizeof(p4) - 1u + body_len;
-    if (buf == NULL || total > cap) {
+    if (total > cap) {
         return 0u;
     }
 

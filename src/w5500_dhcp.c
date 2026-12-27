@@ -261,15 +261,26 @@ static w5500_result_t dhcp_transmit(struct w5500_dhcp *d, uint16_t len,
 {
     static const uint8_t broadcast[4] = {255u, 255u, 255u, 255u};
     uint16_t sent = 0u;
+    uint16_t free_sz = 0u;
     w5500_result_t rc;
 
+    rc = w5500_socket_tx_free(d->sock, &free_sz);
+    if (rc != W5500_OK) {
+        return rc;
+    }
+    if (free_sz < len) {
+        return W5500_ERR_BUSY; /* retry when the TX buffer drains */
+    }
     rc = w5500_socket_sendto(d->sock,
                              (dest != NULL) ? dest : broadcast,
                              DHCP_SERVER_PORT, d->pkt, len, &sent);
-    if (rc == W5500_ERR_BUSY) {
-        return W5500_OK; /* previous SEND pending; retransmit later */
+    if (rc != W5500_OK) {
+        return rc;
     }
-    return rc;
+    if (sent != len) {
+        return W5500_ERR_BUSY;
+    }
+    return W5500_OK;
 }
 
 static void dhcp_noop_cb(w5500_socket_t sock, w5500_event_t event,
@@ -284,6 +295,23 @@ static void dhcp_noop_cb(w5500_socket_t sock, w5500_event_t event,
 /* ------------------------------------------------------------------ */
 /* State machine                                                       */
 /* ------------------------------------------------------------------ */
+
+static void dhcp_clear_lease(struct w5500_dhcp *d)
+{
+    static const uint8_t zero[4] = {0u, 0u, 0u, 0u};
+
+    memset(d->ip, 0, sizeof(d->ip));
+    memset(d->mask, 0, sizeof(d->mask));
+    memset(d->gw, 0, sizeof(d->gw));
+    memset(d->dns, 0, sizeof(d->dns));
+    memset(d->server, 0, sizeof(d->server));
+    d->lease_ms = 0u;
+    d->t_renew = 0u;
+    d->t_expire = 0u;
+    (void)w5500_set_ip(d->chip, zero);
+    (void)w5500_set_subnet_mask(d->chip, zero);
+    (void)w5500_set_gateway(d->chip, zero);
+}
 
 static void dhcp_apply_lease(struct w5500_dhcp *d,
                              const w5500_dhcp_parse_t *m,
@@ -331,16 +359,19 @@ static void dhcp_handle_reply(struct w5500_dhcp *d, const uint8_t *pkt,
 
     switch (m.msg_type) {
     case DHCP_OFFER:
-        if (d->state != DHCP_STATE_SELECTING || !m.has_ip || !m.has_server) {
+        if (d->state != DHCP_STATE_SELECTING || !m.has_ip ||
+            !m.has_server || !ip_nonzero(m.server)) {
             return;
         }
         memcpy(d->ip, m.ip, 4u);
         memcpy(d->server, m.server, 4u);
         out_len = dhcp_build(d, DHCP_REQUEST, d->ip, d->server);
-        (void)dhcp_transmit(d, out_len, NULL);
-        d->state = DHCP_STATE_REQUESTING;
-        d->t_last = now;
-        d->attempts = 1u;
+        {
+            w5500_result_t rc = dhcp_transmit(d, out_len, NULL);
+            d->state = DHCP_STATE_REQUESTING;
+            d->t_last = now;
+            d->attempts = (rc == W5500_OK) ? 1u : 0u;
+        }
         break;
     case DHCP_ACK:
         if (d->state != DHCP_STATE_REQUESTING &&
@@ -348,6 +379,10 @@ static void dhcp_handle_reply(struct w5500_dhcp *d, const uint8_t *pkt,
             return;
         }
         if (!m.has_ip) {
+            return;
+        }
+        if (d->state == DHCP_STATE_RENEWING &&
+            (!m.has_server || memcmp(m.server, d->server, 4u) != 0)) {
             return;
         }
         memcpy(d->ip, m.ip, 4u);
@@ -362,12 +397,15 @@ static void dhcp_handle_reply(struct w5500_dhcp *d, const uint8_t *pkt,
             d->state != DHCP_STATE_RENEWING) {
             return;
         }
+        dhcp_clear_lease(d);
         d->xid_seed = dhcp_next_xid(d);
         out_len = dhcp_build(d, DHCP_DISCOVER, NULL, NULL);
-        (void)dhcp_transmit(d, out_len, NULL);
-        d->state = DHCP_STATE_SELECTING;
-        d->t_last = now;
-        d->attempts = 1u;
+        {
+            w5500_result_t rc = dhcp_transmit(d, out_len, NULL);
+            d->state = DHCP_STATE_SELECTING;
+            d->t_last = now;
+            d->attempts = (rc == W5500_OK) ? 1u : 0u;
+        }
         break;
     default:
         break;
@@ -411,52 +449,64 @@ w5500_result_t w5500_dhcp_poll(w5500_dhcp_t *dhcp, uint32_t now_ms)
         }
     }
 
-    if (dhcp->state == DHCP_STATE_SELECTING ||
-        dhcp->state == DHCP_STATE_REQUESTING ||
-        dhcp->state == DHCP_STATE_RENEWING) {
-        if (elapsed_since(now_ms, dhcp->t_last) >= (int32_t)DHCP_RETRY_MS) {
-            uint16_t len;
+    if ((dhcp->state == DHCP_STATE_BOUND ||
+         dhcp->state == DHCP_STATE_RENEWING) &&
+        elapsed_since(now_ms, dhcp->t_expire) >= 0) {
+        uint16_t len;
+        w5500_result_t rc;
 
-            if (dhcp->attempts >= DHCP_MAX_ATTEMPTS) {
+        dhcp_clear_lease(dhcp);
+        dhcp->xid_seed = dhcp_next_xid(dhcp);
+        len = dhcp_build(dhcp, DHCP_DISCOVER, NULL, NULL);
+        rc = dhcp_transmit(dhcp, len, NULL);
+        dhcp->state = DHCP_STATE_SELECTING;
+        dhcp->t_last = now_ms;
+        dhcp->attempts = (rc == W5500_OK) ? 1u : 0u;
+    } else if (dhcp->state == DHCP_STATE_BOUND) {
+        if (elapsed_since(now_ms, dhcp->t_renew) >= 0) {
+            uint16_t len = dhcp_build(dhcp, DHCP_REQUEST, dhcp->ip,
+                                      dhcp->server);
+            w5500_result_t rc = dhcp_transmit(dhcp, len, dhcp->server);
+            if (rc == W5500_OK) {
+                dhcp->state = DHCP_STATE_RENEWING;
+                dhcp->t_last = now_ms;
+                dhcp->attempts = 1u;
+            }
+        }
+    } else if (dhcp->state == DHCP_STATE_SELECTING ||
+               dhcp->state == DHCP_STATE_REQUESTING ||
+               dhcp->state == DHCP_STATE_RENEWING) {
+        if (dhcp->attempts == 0u ||
+            elapsed_since(now_ms, dhcp->t_last) >=
+                (int32_t)DHCP_RETRY_MS) {
+            uint16_t len;
+            w5500_result_t rc;
+
+            if (dhcp->state != DHCP_STATE_RENEWING &&
+                dhcp->attempts >= DHCP_MAX_ATTEMPTS) {
                 dhcp_fail(dhcp);
                 return W5500_OK;
             }
-            if (dhcp->state == DHCP_STATE_REQUESTING) {
-                len = dhcp_build(dhcp, DHCP_REQUEST, dhcp->ip, dhcp->server);
-            } else if (dhcp->state == DHCP_STATE_RENEWING) {
+            if (dhcp->state == DHCP_STATE_REQUESTING ||
+                dhcp->state == DHCP_STATE_RENEWING) {
                 len = dhcp_build(dhcp, DHCP_REQUEST, dhcp->ip, dhcp->server);
             } else {
                 len = dhcp_build(dhcp, DHCP_DISCOVER, NULL, NULL);
             }
             if (dhcp->state == DHCP_STATE_RENEWING) {
                 /* RFC 2131: RENEWING is unicast to the server from option 54. */
-                (void)dhcp_transmit(dhcp, len, dhcp->server);
+                rc = dhcp_transmit(dhcp, len, dhcp->server);
             } else {
-                (void)dhcp_transmit(dhcp, len, NULL);
+                rc = dhcp_transmit(dhcp, len, NULL);
             }
-            dhcp->t_last = now_ms;
-            dhcp->attempts++;
+            if (rc == W5500_OK) {
+                dhcp->t_last = now_ms;
+                if (dhcp->state != DHCP_STATE_RENEWING ||
+                    dhcp->attempts < DHCP_MAX_ATTEMPTS) {
+                    dhcp->attempts++;
+                }
+            }
         }
-    } else if (dhcp->state == DHCP_STATE_BOUND) {
-        if (elapsed_since(now_ms, dhcp->t_renew) >= 0) {
-            uint16_t len = dhcp_build(dhcp, DHCP_REQUEST, dhcp->ip,
-                                      dhcp->server);
-            (void)dhcp_transmit(dhcp, len, dhcp->server);
-            dhcp->state = DHCP_STATE_RENEWING;
-            dhcp->t_last = now_ms;
-            dhcp->attempts = 1u;
-        }
-    }
-
-    if (dhcp->state == DHCP_STATE_RENEWING &&
-        elapsed_since(now_ms, dhcp->t_expire) >= 0) {
-        uint16_t len;
-        dhcp->xid_seed = dhcp_next_xid(dhcp);
-        len = dhcp_build(dhcp, DHCP_DISCOVER, NULL, NULL);
-        (void)dhcp_transmit(dhcp, len, NULL);
-        dhcp->state = DHCP_STATE_SELECTING;
-        dhcp->t_last = now_ms;
-        dhcp->attempts = 1u;
     }
 
     return W5500_OK;
@@ -523,14 +573,19 @@ w5500_result_t w5500_dhcp_start(w5500_dhcp_t *dhcp, uint32_t now_ms)
     dhcp->xid_seed = dhcp_next_xid(dhcp);
     dhcp->state = DHCP_STATE_SELECTING;
     dhcp->t_last = now_ms;
-    dhcp->attempts = 1u;
+    dhcp->attempts = 0u;
 
     len = dhcp_build(dhcp, DHCP_DISCOVER, NULL, NULL);
     rc = dhcp_transmit(dhcp, len, NULL);
+    if (rc == W5500_ERR_BUSY) {
+        return W5500_OK; /* poll retries while attempts == 0 */
+    }
     if (rc != W5500_OK) {
         w5500_dhcp_stop(dhcp);
+        return rc;
     }
-    return rc;
+    dhcp->attempts = 1u;
+    return W5500_OK;
 }
 
 void w5500_dhcp_stop(w5500_dhcp_t *dhcp)

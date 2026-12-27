@@ -103,6 +103,19 @@ static void test_codec(void)
         CHECK_EQ(w5500_mqtt_parse(NULL, 0u, &pkt, &consumed), -1);
         CHECK_EQ(w5500_mqtt_parse(buf, n, &pkt, NULL), -1);
     }
+    /* QoS 1 PUBLISH decodes its packet id; QoS 3 and bad flags are rejected. */
+    {
+        static const uint8_t qos1[] = {0x32, 8, 0, 2, 'a', 'b', 0, 7, 'O', 'K'};
+        static const uint8_t qos3[] = {0x36, 0};
+        static const uint8_t badflags[] = {0x81, 0};
+        CHECK_EQ(w5500_mqtt_parse(qos1, sizeof(qos1), &pkt, &consumed), 0);
+        CHECK_EQ(pkt.qos, 1);
+        CHECK_EQ(pkt.packet_id, 7);
+        CHECK_EQ(pkt.payload_len, 2);
+        CHECK_EQ(w5500_mqtt_parse(qos3, sizeof(qos3), &pkt, &consumed), -1);
+        CHECK_EQ(w5500_mqtt_parse(badflags, sizeof(badflags), &pkt,
+                                  &consumed), -1);
+    }
     /* SUBSCRIBE and PINGREQ. */
     n = w5500_mqtt_build_subscribe(buf, sizeof(buf), "a/b", 7u, 1u);
     CHECK_EQ(n, 10);
@@ -126,12 +139,14 @@ static uint8_t g_topic[16];
 static uint8_t g_payload[16];
 static uint16_t g_topic_len;
 static uint16_t g_payload_len;
+static uint8_t g_stop_on_publish;
+static uint8_t g_nested_poll;
+static w5500_result_t g_nested_rc;
 
 static void on_mqtt(w5500_mqtt_t *cli, w5500_mqtt_event_t ev,
                     const uint8_t *topic, uint16_t tlen,
                     const uint8_t *payload, uint16_t plen, void *arg)
 {
-    (void)cli;
     (void)arg;
     g_events++;
     g_last_event = ev;
@@ -142,6 +157,12 @@ static void on_mqtt(w5500_mqtt_t *cli, w5500_mqtt_event_t ev,
     }
     if (plen > 0u && payload != NULL) {
         memcpy(g_payload, payload, (size_t)plen);
+    }
+    if (ev == W5500_MQTT_EVENT_PUBLISH && g_stop_on_publish != 0u) {
+        w5500_mqtt_stop(cli);
+    }
+    if (ev == W5500_MQTT_EVENT_PUBLISH && g_nested_poll != 0u) {
+        g_nested_rc = w5500_mqtt_poll(cli, 0u);
     }
 }
 
@@ -181,6 +202,9 @@ static void test_client_flow(void)
     CHECK_EQ(w5500_mqtt_init(&c, mem, sizeof(mem), h, broker, 1883u,
                              "dev1", on_mqtt, NULL), W5500_OK);
     CHECK_EQ(w5500_mqtt_connect(c, 0u, 60u, 1u, NULL, NULL), W5500_OK);
+    /* A poll before TCP connect completes must not kill the session. */
+    CHECK_EQ(w5500_mqtt_poll(c, 0u), W5500_OK);
+    CHECK_EQ(g_events, 0u);
     pump(h, c, 0u, 3u);
     CHECK_EQ(g_mock.last_sent_len[0], 16u); /* CONNECT: 2 + 10 + 4 */
 
@@ -233,6 +257,103 @@ static void test_client_errors(void)
     w5500_deinit(h);
 }
 
+static void test_client_framing(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h = fixture_open();
+    w5500_mqtt_t *c = NULL;
+    static const uint8_t broker[4] = {10, 0, 0, 5};
+    static const uint8_t connack[] = {0x20, 2, 0, 0};
+    static const uint8_t publish[] = {0x30, 6, 0, 2, 'a', 'b', 'O', 'K'};
+    static const uint8_t oversized[] = {0x30, 0x85, 0x04}; /* 520 > 512 */
+
+    g_events = 0u;
+    CHECK_EQ(w5500_mqtt_init(&c, mem, sizeof(mem), h, broker, 1883u,
+                             "dev1", on_mqtt, NULL), W5500_OK);
+    CHECK_EQ(w5500_mqtt_connect(c, 0u, 60u, 1u, NULL, NULL), W5500_OK);
+    pump(h, c, 0u, 3u);
+    mock_w5500_inject_rx(0, connack, sizeof(connack));
+    pump(h, c, 0u, 3u);
+    CHECK_EQ(g_events, 1u);
+
+    /* A packet split across two TCP reads must be reassembled. */
+    mock_w5500_inject_rx(0, publish, 4u);
+    pump(h, c, 0u, 1u);
+    CHECK_EQ(g_events, 1u);
+    mock_w5500_inject_rx(0, publish + 4, 4u);
+    pump(h, c, 0u, 1u);
+    CHECK_EQ(g_events, 2u);
+    CHECK_EQ(g_last_event, W5500_MQTT_EVENT_PUBLISH);
+    CHECK_EQ(memcmp(g_payload, "OK", 2), 0);
+
+    /* A frame larger than the receive buffer closes with ERROR. */
+    mock_w5500_inject_rx(0, oversized, sizeof(oversized));
+    pump(h, c, 0u, 1u);
+    CHECK_EQ(g_events, 3u);
+    CHECK_EQ(g_last_event, W5500_MQTT_EVENT_ERROR);
+    CHECK_EQ(w5500_mqtt_poll(c, 0u), W5500_ERR_STATE);
+
+    w5500_mqtt_stop(c);
+    w5500_deinit(h);
+}
+
+static void test_client_reentrancy_and_puback(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h;
+    w5500_mqtt_t *c = NULL;
+    static const uint8_t broker[4] = {10, 0, 0, 5};
+    static const uint8_t connack[] = {0x20, 2, 0, 0};
+    static const uint8_t publish[] = {0x30, 6, 0, 2, 'a', 'b', 'O', 'K'};
+    static const uint8_t qos1[] =
+        {0x32, 8, 0, 2, 'a', 'b', 0, 7, 'O', 'K'};
+    uint8_t both[sizeof(publish) * 2u];
+
+    /* Callback calling stop() while more bytes are buffered must not crash. */
+    h = fixture_open();
+    g_events = 0u;
+    g_stop_on_publish = 1u;
+    CHECK_EQ(w5500_mqtt_init(&c, mem, sizeof(mem), h, broker, 1883u,
+                             "dev1", on_mqtt, NULL), W5500_OK);
+    CHECK_EQ(w5500_mqtt_connect(c, 0u, 60u, 1u, NULL, NULL), W5500_OK);
+    pump(h, c, 0u, 3u);
+    mock_w5500_inject_rx(0, connack, sizeof(connack));
+    pump(h, c, 0u, 3u);
+    memcpy(both, publish, sizeof(publish));
+    memcpy(both + sizeof(publish), publish, sizeof(publish));
+    mock_w5500_inject_rx(0, both, sizeof(both));
+    pump(h, c, 0u, 3u);
+    CHECK_EQ(g_events, 2u); /* CONNECTED + first PUBLISH */
+    CHECK_EQ(g_last_event, W5500_MQTT_EVENT_PUBLISH);
+    CHECK_EQ(w5500_mqtt_poll(c, 0u), W5500_ERR_STATE);
+    g_stop_on_publish = 0u;
+    w5500_deinit(h);
+
+    /* Nested poll() from the callback returns BUSY; QoS 1 gets a PUBACK. */
+    h = fixture_open();
+    g_events = 0u;
+    g_nested_poll = 1u;
+    g_nested_rc = W5500_OK;
+    CHECK_EQ(w5500_mqtt_init(&c, mem, sizeof(mem), h, broker, 1883u,
+                             "dev1", on_mqtt, NULL), W5500_OK);
+    CHECK_EQ(w5500_mqtt_connect(c, 0u, 60u, 1u, NULL, NULL), W5500_OK);
+    pump(h, c, 0u, 3u);
+    mock_w5500_inject_rx(0, connack, sizeof(connack));
+    pump(h, c, 0u, 3u);
+    mock_w5500_inject_rx(0, qos1, sizeof(qos1));
+    pump(h, c, 0u, 3u);
+    CHECK_EQ(g_nested_rc, W5500_ERR_BUSY);
+    CHECK_EQ(g_events, 2u);
+    CHECK_EQ(g_mock.last_sent_len[0], 4u);
+    CHECK_EQ(g_mock.last_sent[0][0], 0x40);
+    CHECK_EQ(g_mock.last_sent[0][1], 2u);
+    CHECK_EQ(g_mock.last_sent[0][2], 0u);
+    CHECK_EQ(g_mock.last_sent[0][3], 7u);
+    g_nested_poll = 0u;
+    w5500_mqtt_stop(c);
+    w5500_deinit(h);
+}
+
 static void test_init_validation(void)
 {
     static uint8_t mem[4096];
@@ -254,6 +375,8 @@ int main(void)
     test_codec();
     test_client_flow();
     test_client_errors();
+    test_client_framing();
+    test_client_reentrancy_and_puback();
     test_init_validation();
 
     if (g_failures == 0) {

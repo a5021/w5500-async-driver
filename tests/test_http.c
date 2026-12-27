@@ -92,6 +92,24 @@ static void test_parse_response_errors(void)
         static const uint8_t bad[] = "HTTP/1.0 200\r\n\r\n";
         CHECK_EQ(w5500_http_parse_response(bad, sizeof(bad) - 1u, &out), -1);
     }
+    /* Overflowing or non-3-digit status and bad version digit. */
+    {
+        static const uint8_t ovf[] =
+            "HTTP/1.1 0065537 OK\r\nContent-Length: 0\r\n\r\n";
+        static const uint8_t long_status[] =
+            "HTTP/1.1 1000 OK\r\nContent-Length: 0\r\n\r\n";
+        static const uint8_t short_status[] =
+            "HTTP/1.1 20 OK\r\nContent-Length: 0\r\n\r\n";
+        static const uint8_t bad_ver[] =
+            "HTTP/1.x 200 OK\r\nContent-Length: 0\r\n\r\n";
+        CHECK_EQ(w5500_http_parse_response(ovf, sizeof(ovf) - 1u, &out), -1);
+        CHECK_EQ(w5500_http_parse_response(long_status,
+                                           sizeof(long_status) - 1u, &out), -1);
+        CHECK_EQ(w5500_http_parse_response(short_status,
+                                           sizeof(short_status) - 1u, &out), -1);
+        CHECK_EQ(w5500_http_parse_response(bad_ver, sizeof(bad_ver) - 1u, &out),
+                 -1);
+    }
     CHECK_EQ(w5500_http_parse_response(NULL, sizeof(rsp), &out), -1);
     CHECK_EQ(w5500_http_parse_response(rsp, sizeof(rsp), NULL), -1);
 }
@@ -117,6 +135,9 @@ static void test_build_get(void)
     CHECK_EQ(memcmp(buf, "GET /index.html HTTP/1.0\r\nHost: example.com\r\n\r\n",
                     n), 0);
     CHECK_EQ(w5500_http_build_get(buf, 10u, "/", "x"), 0); /* too small */
+    CHECK_EQ(w5500_http_build_get(buf, sizeof(buf), NULL, "x"), 0);
+    CHECK_EQ(w5500_http_build_get(buf, sizeof(buf), "/", NULL), 0);
+    CHECK_EQ(w5500_http_build_get(NULL, sizeof(buf), "/", "x"), 0);
 }
 
 static void test_parse_request_line(void)
@@ -134,6 +155,22 @@ static void test_parse_request_line(void)
     CHECK_EQ(w5500_http_parse_request_line((const uint8_t *)" / HTTP/1.1\r\n", 12u,
                                      &out), -1);
     CHECK_EQ(w5500_http_parse_request_line(NULL, sizeof(req), &out), -1);
+    /* Lengths that do not fit the uint8_t fields are rejected. */
+    {
+        uint8_t big[300];
+        uint16_t k;
+        for (k = 0; k < 256u; k++) {
+            big[k] = 'A';
+        }
+        memcpy(big + 256u, " / HTTP/1.1\r\n", 13u);
+        CHECK_EQ(w5500_http_parse_request_line(big, 269u, &out), -1);
+        big[0] = 'G'; big[1] = 'E'; big[2] = 'T'; big[3] = ' ';
+        for (k = 4u; k < 260u; k++) {
+            big[k] = '/';
+        }
+        memcpy(big + 260u, " HTTP/1.1\r\n", 12u);
+        CHECK_EQ(w5500_http_parse_request_line(big, 272u, &out), -1);
+    }
 }
 
 static void test_build_response(void)
@@ -148,6 +185,13 @@ static void test_build_response(void)
                     "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n"
                     "Content-Length: 5\r\n\r\nhello", n), 0);
     CHECK_EQ(w5500_http_build_response(buf, 10u, 200, "text/plain", body, 5u), 0);
+    CHECK_EQ(w5500_http_build_response(buf, sizeof(buf), 200, NULL, body, 5u), 0);
+    CHECK_EQ(w5500_http_build_response(buf, sizeof(buf), 200, "text/plain", NULL,
+                                       5u), 0);
+    CHECK_EQ(w5500_http_build_response(buf, sizeof(buf), 1000, "text/plain", body,
+                                       5u), 0);
+    CHECK_EQ(w5500_http_build_response(buf, sizeof(buf), 0, "text/plain", body,
+                                       5u), 0);
 }
 
 int main(void)

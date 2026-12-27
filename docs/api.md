@@ -253,7 +253,8 @@ The callback is `void cb(w5500_mqtt_t *c, w5500_mqtt_event_t ev,
 const uint8_t *topic, uint16_t topic_len, const uint8_t *payload,
 uint16_t payload_len, void *user)`. Topic and payload are non-NULL only for
 `W5500_MQTT_EVENT_PUBLISH` and are valid for the call only. Other events are
-`CONNECTED`, `SUBACK`, `DISCONNECTED` and `ERROR`.
+`CONNECTED`, `SUBACK`, `DISCONNECTED` and `ERROR`. Calling `poll()` from the
+callback returns `ERR_BUSY`; inbound QoS 1 PUBLISH is acknowledged with PUBACK.
 
 ## HTTP (`include/w5500_http.h`)
 
@@ -267,6 +268,11 @@ alias the input buffer and stay valid only while that buffer is alive.
 | `w5500_http_header_value(headers, len, name, &value_len)` | Find a header value |
 | `w5500_http_build_get(buf, cap, path, host)` | Build an HTTP/1.0 GET request |
 | `w5500_http_build_response(buf, cap, status, content_type, body, len)` | Build an HTTP/1.0 response |
+
+A response status line must use HTTP/1.0 or 1.1, a three-digit status and a
+reason phrase. Request method and path are limited to 255 bytes. Builders
+return 0 for NULL pointers, a non-zero body length with a NULL body, or a
+status outside 1..999.
 
 `w5500_http_response_t` carries `status`, `reason`/`reason_len`,
 `headers`/`headers_len`, `body`/`body_len` and a `truncated` flag set when

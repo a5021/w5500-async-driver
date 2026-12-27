@@ -65,14 +65,18 @@ own schedule.
   sends DISCOVER (broadcast flag set, client-id option = MAC, parameter
   request list = subnet mask, router, DNS).
 - OFFER -> REQUEST (requested IP + server id) -> ACK. A NAK returns to
-  DISCOVER.
+  DISCOVER. An OFFER with an all-zero server id is ignored, and a renew ACK
+  must come from the same server id.
 - **Retransmits**: the current request is re-sent every 4 s; after 4
   transmissions the client closes its socket and reports
-  `W5500_DHCP_EVENT_FAILED`. Call `w5500_dhcp_start()` again to retry (the
-  example does this from the callback).
+  `W5500_DHCP_EVENT_FAILED`. A pending SEND or a TX buffer too small for the
+  packet defers the retry without consuming an attempt. Call
+  `w5500_dhcp_start()` again to retry (the example does this from the
+  callback).
 - **Lease**: renew is attempted at 50% of the lease time (REQUEST ->
-  `W5500_DHCP_EVENT_RENEWED` on ACK); at 100% the client discards the lease
-  and starts DISCOVER again.
+  `W5500_DHCP_EVENT_RENEWED` on ACK) and retried until expiry; at 100% the
+  client clears the lease from chip and `get_config()` and starts DISCOVER
+  again.
 - **Before the callback** the driver chip is reconfigured (SIPR, SUBR, GAR),
   so opening a socket inside `BOUND` is safe. DNS server, mask and gateway
   are available through `w5500_dhcp_get_config()`.
@@ -167,13 +171,18 @@ tick driven, keeps all state in caller-owned memory and uses no heap.
 - Call `w5500_mqtt_poll()` alongside `w5500_poll()` on every tick. It sends
   queued packets, drains and parses inbound frames, emits callbacks and
   sends PINGREQ after half the keepalive interval without broker traffic.
+  Fragmented TCP reads are reassembled. Calling `w5500_mqtt_poll()` from a
+  callback returns `ERR_BUSY`.
 - The callback receives CONNECTED, PUBLISH (topic and payload point into the
   client's RX buffer and stay valid only for the call), SUBACK,
   DISCONNECTED and ERROR. Copy any data the application needs to keep.
-- A refused CONNACK, a connect timeout (5 s) or a link error closes the
-  socket and emits DISCONNECTED/ERROR. `w5500_mqtt_stop()` closes without a
-  callback; after it, `poll()` returns `ERR_STATE` until reconnecting.
+- Inbound QoS 1 PUBLISH is acknowledged with PUBACK. Packets with invalid
+  fixed-header flags or QoS 3 are rejected.
+- A refused CONNACK, a connect timeout (5 s), a link error, a malformed
+  frame or a packet larger than the RX buffer closes the socket and emits
+  ERROR/DISCONNECTED. `w5500_mqtt_stop()` closes without a callback; after
+  it, `poll()` returns `ERR_STATE` until reconnecting.
 
-Limitations: QoS 1/2 and PUBACK handling, multiple pending subscriptions,
-TLS, websockets and retained publishing on the client side are not
-implemented. Packets are capped at 512 bytes.
+Limitations: outbound QoS 1/2 publishing, QoS 2, multiple pending
+subscriptions, TLS, websockets and retained publishing on the client side
+are not implemented. Packets are capped at 512 bytes.
