@@ -119,12 +119,15 @@ Unknown bits or protocol/flag mismatches return `ERR_PARAM`.
 
 | Function | Purpose |
 |----------|---------|
-| `w5500_poll(h)` | Pump events; SIR-based; callbacks run with the lock released |
+| `w5500_poll(h)` | Pump events; callbacks run with the lock released |
 | `w5500_irq_pending(h, &ir, &sir)` | Snapshot IR/SIR for INTn designs |
 
 Callback signature: `void (*)(w5500_socket_t, w5500_event_t,
 w5500_result_t status, void *user_arg)`. `status` carries `ERR_TIMEOUT` for a
 chip TIMEOUT and `OK` otherwise.
+
+`w5500_poll()` is best-effort: register and command errors are not propagated.
+It returns `W5500_ERR_PARAM` for a null handle and `W5500_OK` otherwise.
 
 Notes:
 

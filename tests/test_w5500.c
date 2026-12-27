@@ -9,6 +9,7 @@
 #include "w5500.h"
 #include "w5500_sockets.h"
 #include "w5500_registers.h"
+#include "../src/w5500_internal.h"
 #include "mock_w5500.h"
 static W5500_CONTEXT_STORAGE(w5500_noheap_ctx);
 
@@ -940,6 +941,18 @@ static void test_poll_read_budget(void)
     w5500_deinit(h);
 }
 
+static void test_poll_read_best_effort(void)
+{
+    w5500_handle_t h = fixture_open();
+    uint8_t (*transfer_byte)(uint8_t byte) = h->plat.spi_transfer_byte;
+
+    h->plat.spi_transfer_byte = NULL;
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    h->plat.spi_transfer_byte = transfer_byte;
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    w5500_deinit(h);
+}
+
 static void test_timeout_discards_data(void)
 {
     w5500_handle_t h = fixture_open();
@@ -1062,6 +1075,7 @@ int main(void)
     test_udp_header_errors();
     test_send_done_recovery();
     test_poll_read_budget();
+    test_poll_read_best_effort();
     test_open_timeout_stuck_cr();
     test_close_timeout_releases_slot();
     test_open_rejects_bad_args();
