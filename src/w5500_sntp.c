@@ -7,6 +7,7 @@
 #include "w5500_sntp.h"
 #include "w5500_sockets.h"
 #include "w5500_sntp_internal.h"
+#include "w5500_storage.h"
 
 #define SNTP_SERVER_PORT   123u
 #define SNTP_LOCAL_PORT    53536u
@@ -110,13 +111,15 @@ w5500_result_t w5500_sntp_init(w5500_sntp_t **out_sntp,
                                void *user_arg)
 {
     struct w5500_sntp *s;
+    w5500_result_t rc;
 
     if (out_sntp == NULL || mem == NULL || chip == NULL || server == NULL ||
         cb == NULL) {
         return W5500_ERR_PARAM;
     }
-    if (mem_size < sizeof(*s)) {
-        return W5500_ERR_NOMEM;
+    rc = w5500_storage_check(mem, mem_size, sizeof(*s));
+    if (rc != W5500_OK) {
+        return rc;
     }
     s = (struct w5500_sntp *)mem;
     memset(s, 0, sizeof(*s));

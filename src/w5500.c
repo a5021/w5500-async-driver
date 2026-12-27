@@ -10,6 +10,7 @@
 
 #include "w5500.h"
 #include "w5500_internal.h"
+#include "w5500_storage.h"
 
 /* ------------------------------------------------------------------ */
 /* Lock helpers                                                        */
@@ -338,11 +339,9 @@ w5500_result_t w5500_init(w5500_handle_t *out_handle,
     if (rc != W5500_OK || out_handle == NULL || mem == NULL) {
         return (rc != W5500_OK) ? rc : W5500_ERR_PARAM;
     }
-    if (mem_size < sizeof(*ctx)) {
-        return W5500_ERR_NOMEM;
-    }
-    if (((uintptr_t)mem & (uintptr_t)(W5500_CONTEXT_ALIGN - 1u)) != 0u) {
-        return W5500_ERR_PARAM; /* caller storage must be properly aligned */
+    rc = w5500_storage_check(mem, mem_size, sizeof(*ctx));
+    if (rc != W5500_OK) {
+        return rc;
     }
 
     ctx = (struct w5500_context *)mem;

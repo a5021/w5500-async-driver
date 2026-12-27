@@ -193,8 +193,8 @@ static void pump(w5500_handle_t h)
 
 int main(void)
 {
-    static uint8_t dhcp_mem[2048];
-    static uint8_t dns_mem[2048];
+    static W5500_STORAGE(dhcp_mem, 2048);
+    static W5500_STORAGE(dns_mem, 2048);
     static const uint8_t mac[6] = {0x02, 0x11, 0x22, 0x33, 0x44, 0x55};
     static const uint8_t lease_ip[4] = {10, 0, 0, 50};
     static const uint8_t answer_ip[4] = {93, 184, 216, 34};
@@ -219,7 +219,7 @@ int main(void)
 
     /* --- DHCP ------------------------------------------------------- */
     g_dhcp_events = 0u;
-    CHECK(w5500_dhcp_init(&dhcp, dhcp_mem, sizeof(dhcp_mem), h, mac, on_dhcp,
+    CHECK(w5500_dhcp_init(&dhcp, dhcp_mem.raw, sizeof(dhcp_mem), h, mac, on_dhcp,
                           NULL) == W5500_OK);
     CHECK(w5500_dhcp_start(dhcp, 0u) == W5500_OK);
     memcpy(xid, g_mock.last_sent[0] + 4, 4u);
@@ -245,7 +245,7 @@ int main(void)
 
     /* --- DNS -------------------------------------------------------- */
     g_dns_results = 0u;
-    CHECK(w5500_dns_init(&dns, dns_mem, sizeof(dns_mem), h, dns_srv, on_dns,
+    CHECK(w5500_dns_init(&dns, dns_mem.raw, sizeof(dns_mem), h, dns_srv, on_dns,
                          NULL) == W5500_OK);
     CHECK(w5500_dns_start(dns, "example.com", 0u) == W5500_OK);
     qid = (uint16_t)(((uint16_t)g_mock.last_sent[1][0] << 8) |

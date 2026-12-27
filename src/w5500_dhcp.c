@@ -12,6 +12,7 @@
 #include "w5500_dhcp.h"
 #include "w5500_sockets.h"
 #include "w5500_dhcp_internal.h"
+#include "w5500_storage.h"
 
 #define DHCP_MAX_PKT         576u
 #define DHCP_FIXED_LEN       240u
@@ -478,13 +479,15 @@ w5500_result_t w5500_dhcp_init(w5500_dhcp_t **out_dhcp,
                                void *user_arg)
 {
     struct w5500_dhcp *d;
+    w5500_result_t rc;
 
     if (out_dhcp == NULL || mem == NULL || chip == NULL || mac == NULL ||
         cb == NULL) {
         return W5500_ERR_PARAM;
     }
-    if (mem_size < sizeof(*d)) {
-        return W5500_ERR_NOMEM;
+    rc = w5500_storage_check(mem, mem_size, sizeof(*d));
+    if (rc != W5500_OK) {
+        return rc;
     }
     d = (struct w5500_dhcp *)mem;
     memset(d, 0, sizeof(*d));

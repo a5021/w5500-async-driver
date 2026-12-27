@@ -10,6 +10,7 @@
 #include "w5500_dns.h"
 #include "w5500_sockets.h"
 #include "w5500_dns_internal.h"
+#include "w5500_storage.h"
 
 #define DNS_MAX_PKT        512u
 #define DNS_HEADER_LEN     12u
@@ -483,12 +484,14 @@ static w5500_result_t dns_init_common(w5500_dns_t **out_dns,
                                       void *user_arg)
 {
     struct w5500_dns *d;
+    w5500_result_t rc;
 
     if (out_dns == NULL || mem == NULL || chip == NULL || server == NULL) {
         return W5500_ERR_PARAM;
     }
-    if (mem_size < sizeof(*d)) {
-        return W5500_ERR_NOMEM;
+    rc = w5500_storage_check(mem, mem_size, sizeof(*d));
+    if (rc != W5500_OK) {
+        return rc;
     }
     d = (struct w5500_dns *)mem;
     memset(d, 0, sizeof(*d));

@@ -23,8 +23,8 @@ static W5500_CONTEXT_STORAGE(w5500_noheap_ctx);
 #define DHCP_MEM_BYTES 2048u
 #define DNS_MEM_BYTES  2048u
 
-static uint8_t g_dhcp_mem[DHCP_MEM_BYTES];
-static uint8_t g_dns_mem[DNS_MEM_BYTES];
+static W5500_STORAGE(g_dhcp_mem, DHCP_MEM_BYTES);
+static W5500_STORAGE(g_dns_mem, DNS_MEM_BYTES);
 
 static w5500_handle_t g_nic;
 static w5500_dhcp_t  *g_dhcp;
@@ -181,13 +181,13 @@ int main(void)
     (void)w5500_set_mac(g_nic, g_mac);
     (void)w5500_set_link_cb(g_nic, on_link, NULL);
 
-    if (w5500_dhcp_init(&g_dhcp, g_dhcp_mem, sizeof(g_dhcp_mem), g_nic,
+    if (w5500_dhcp_init(&g_dhcp, g_dhcp_mem.raw, sizeof(g_dhcp_mem), g_nic,
                         g_mac, on_dhcp, NULL) != W5500_OK) {
         for (;;) { }
     }
     {
         static const uint8_t no_dns[4] = {0u, 0u, 0u, 0u};
-        if (w5500_dns_init(&g_dns, g_dns_mem, sizeof(g_dns_mem), g_nic,
+        if (w5500_dns_init(&g_dns, g_dns_mem.raw, sizeof(g_dns_mem), g_nic,
                            no_dns, on_dns, NULL) != W5500_OK) {
             for (;;) { }
         }

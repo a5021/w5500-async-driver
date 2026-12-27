@@ -7,6 +7,7 @@
 #include "w5500_mqtt.h"
 #include "w5500_sockets.h"
 #include "w5500_mqtt_internal.h"
+#include "w5500_storage.h"
 
 /* ------------------------------------------------------------------ */
 /* Client state                                                        */
@@ -374,14 +375,16 @@ w5500_result_t w5500_mqtt_init(w5500_mqtt_t **out_cli,
                                w5500_mqtt_cb_t cb, void *user_arg)
 {
     struct w5500_mqtt *c;
+    w5500_result_t rc;
 
     if (out_cli == NULL || mem == NULL || chip == NULL || broker_ip == NULL ||
         client_id == NULL || port == 0u || cb == NULL ||
         strlen(client_id) >= sizeof(((struct w5500_mqtt *)0)->client_id)) {
         return W5500_ERR_PARAM;
     }
-    if (mem_size < sizeof(*c)) {
-        return W5500_ERR_NOMEM;
+    rc = w5500_storage_check(mem, mem_size, sizeof(*c));
+    if (rc != W5500_OK) {
+        return rc;
     }
     c = (struct w5500_mqtt *)mem;
     memset(c, 0, sizeof(*c));

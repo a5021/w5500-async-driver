@@ -23,7 +23,7 @@ static W5500_CONTEXT_STORAGE(w5500_noheap_ctx);
 #define INPUT_COUNT     16u
 #define SERVER_MEM      4096u
 
-static uint8_t g_srv_mem[SERVER_MEM];
+static W5500_STORAGE(g_srv_mem, SERVER_MEM);
 static w5500_modbus_server_t *g_srv;
 static w5500_handle_t g_nic;
 static uint32_t g_now_ms;
@@ -122,7 +122,7 @@ int main(void)
     (void)w5500_set_subnet_mask(g_nic, g_mask);
     (void)w5500_set_gateway(g_nic, g_gw);
 
-    if (w5500_modbus_server_init(&g_srv, g_srv_mem, sizeof(g_srv_mem), g_nic,
+    if (w5500_modbus_server_init(&g_srv, g_srv_mem.raw, sizeof(g_srv_mem), g_nic,
                                  MODBUS_PORT, 2u, map_read, map_write,
                                  NULL) != W5500_OK) {
         for (;;) { }

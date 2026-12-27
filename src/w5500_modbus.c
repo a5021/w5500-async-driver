@@ -7,6 +7,7 @@
 #include "w5500_modbus.h"
 #include "w5500_sockets.h"
 #include "w5500_modbus_internal.h"
+#include "w5500_storage.h"
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -458,14 +459,16 @@ w5500_result_t w5500_modbus_server_init(w5500_modbus_server_t **out_srv,
                                         void *user_arg)
 {
     struct w5500_modbus_server *srv;
+    w5500_result_t rc;
 
     if (out_srv == NULL || mem == NULL || chip == NULL || port == 0u ||
         read_cb == NULL || write_cb == NULL || max_clients == 0u ||
         max_clients > MODBUS_MAX_CLIENTS) {
         return W5500_ERR_PARAM;
     }
-    if (mem_size < sizeof(*srv)) {
-        return W5500_ERR_NOMEM;
+    rc = w5500_storage_check(mem, mem_size, sizeof(*srv));
+    if (rc != W5500_OK) {
+        return rc;
     }
     srv = (struct w5500_modbus_server *)mem;
     memset(srv, 0, sizeof(*srv));
@@ -621,13 +624,15 @@ w5500_result_t w5500_modbus_client_init(w5500_modbus_client_t **out_cli,
                                         void *user_arg)
 {
     struct w5500_modbus_client *cli;
+    w5500_result_t rc;
 
     if (out_cli == NULL || mem == NULL || chip == NULL || server_ip == NULL ||
         port == 0u || cb == NULL) {
         return W5500_ERR_PARAM;
     }
-    if (mem_size < sizeof(*cli)) {
-        return W5500_ERR_NOMEM;
+    rc = w5500_storage_check(mem, mem_size, sizeof(*cli));
+    if (rc != W5500_OK) {
+        return rc;
     }
     cli = (struct w5500_modbus_client *)mem;
     memset(cli, 0, sizeof(*cli));

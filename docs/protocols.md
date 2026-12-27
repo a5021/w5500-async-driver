@@ -6,7 +6,10 @@ The socket-based modules follow the same contract:
 
 - **Caller-owned storage**: `<module>_size()` tells how many bytes an instance
   needs; `_init(&ptr, mem, size, ...)` places all state and packet buffers
-  there. Nothing is allocated and nothing is global.
+  there. Nothing is allocated and nothing is global. Declare the storage with
+  `W5500_STORAGE(name, bytes)` (aligned for every `_init`); `_init` returns
+  `W5500_ERR_NOMEM` when `size` is too small and `W5500_ERR_PARAM` when `mem`
+  is misaligned.
 - **Tick driven**: `_poll(instance, now_ms)` never blocks. `now_ms` is a
   free-running millisecond counter; unsigned wraparound is handled.
 - **One task**: every `_poll` and `w5500_poll()` must run in the same task

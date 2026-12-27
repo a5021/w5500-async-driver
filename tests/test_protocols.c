@@ -12,6 +12,8 @@
 #include "w5500_dhcp.h"
 #include "w5500_dns.h"
 #include "w5500_sntp.h"
+#include "w5500_modbus.h"
+#include "w5500_mqtt.h"
 #include "../src/w5500_dhcp_internal.h"
 #include "../src/w5500_dns_internal.h"
 #include "../src/w5500_sntp_internal.h"
@@ -618,6 +620,86 @@ static void test_sntp_flow(void)
 
 /* ------------------------------------------------------------------ */
 
+/* Every *_init() rejects short storage (NOMEM) and misaligned storage (PARAM). */
+static w5500_result_t mb_read_stub(uint8_t unit, uint8_t fc, uint16_t addr,
+                                   uint16_t count, uint16_t *regs, void *arg)
+{
+    (void)unit; (void)fc; (void)addr; (void)count; (void)regs; (void)arg;
+    return W5500_OK;
+}
+
+static w5500_result_t mb_write_stub(uint8_t unit, uint16_t addr,
+                                    uint16_t count, const uint16_t *regs,
+                                    void *arg)
+{
+    (void)unit; (void)addr; (void)count; (void)regs; (void)arg;
+    return W5500_OK;
+}
+
+static void mb_client_stub(w5500_modbus_client_t *cli, w5500_result_t status,
+                           const uint16_t *regs, uint16_t count, void *arg)
+{
+    (void)cli; (void)status; (void)regs; (void)count; (void)arg;
+}
+
+static void mqtt_stub(w5500_mqtt_t *cli, w5500_mqtt_event_t ev,
+                      const uint8_t *topic, uint16_t topic_len,
+                      const uint8_t *payload, uint16_t payload_len, void *arg)
+{
+    (void)cli; (void)ev; (void)topic; (void)topic_len;
+    (void)payload; (void)payload_len; (void)arg;
+}
+
+static void test_storage_alignment(void)
+{
+    static W5500_STORAGE(st, 4096);
+    uint8_t *odd = st.raw + 1; /* one byte off the W5500_CONTEXT_ALIGN grid */
+    uint8_t mac[6] = {2, 0, 0, 0, 0, 1};
+    uint8_t ip[4] = {10, 0, 0, 1};
+    w5500_handle_t h = fixture_open();
+    w5500_dhcp_t *d = NULL;
+    w5500_dns_t *dns = NULL;
+    w5500_sntp_t *s = NULL;
+    w5500_modbus_server_t *srv = NULL;
+    w5500_modbus_client_t *cli = NULL;
+    w5500_mqtt_t *mq = NULL;
+
+    CHECK_EQ(w5500_dhcp_init(&d, odd, sizeof(st) - 1, h, mac, dhcp_cb, NULL), W5500_ERR_PARAM);
+    CHECK_EQ(w5500_dhcp_init(&d, st.raw, 16, h, mac, dhcp_cb, NULL), W5500_ERR_NOMEM);
+    CHECK_EQ(w5500_dhcp_init(&d, st.raw, sizeof(st), h, mac, dhcp_cb, NULL), W5500_OK);
+
+    CHECK_EQ(w5500_dns_init(&dns, odd, sizeof(st) - 1, h, ip, dns_cb, NULL), W5500_ERR_PARAM);
+    CHECK_EQ(w5500_dns_init(&dns, st.raw, 16, h, ip, dns_cb, NULL), W5500_ERR_NOMEM);
+    CHECK_EQ(w5500_dns_init(&dns, st.raw, sizeof(st), h, ip, dns_cb, NULL), W5500_OK);
+
+    CHECK_EQ(w5500_sntp_init(&s, odd, sizeof(st) - 1, h, ip, sntp_cb, NULL), W5500_ERR_PARAM);
+    CHECK_EQ(w5500_sntp_init(&s, st.raw, 16, h, ip, sntp_cb, NULL), W5500_ERR_NOMEM);
+    CHECK_EQ(w5500_sntp_init(&s, st.raw, sizeof(st), h, ip, sntp_cb, NULL), W5500_OK);
+
+    CHECK_EQ(w5500_modbus_server_init(&srv, odd, sizeof(st) - 1, h, 502, 1,
+                                      mb_read_stub, mb_write_stub, NULL), W5500_ERR_PARAM);
+    CHECK_EQ(w5500_modbus_server_init(&srv, st.raw, 16, h, 502, 1,
+                                      mb_read_stub, mb_write_stub, NULL), W5500_ERR_NOMEM);
+    CHECK_EQ(w5500_modbus_server_init(&srv, st.raw, sizeof(st), h, 502, 1,
+                                      mb_read_stub, mb_write_stub, NULL), W5500_OK);
+
+    CHECK_EQ(w5500_modbus_client_init(&cli, odd, sizeof(st) - 1, h, ip, 502,
+                                      mb_client_stub, NULL), W5500_ERR_PARAM);
+    CHECK_EQ(w5500_modbus_client_init(&cli, st.raw, 16, h, ip, 502,
+                                      mb_client_stub, NULL), W5500_ERR_NOMEM);
+    CHECK_EQ(w5500_modbus_client_init(&cli, st.raw, sizeof(st), h, ip, 502,
+                                      mb_client_stub, NULL), W5500_OK);
+
+    CHECK_EQ(w5500_mqtt_init(&mq, odd, sizeof(st) - 1, h, ip, 1883, "dev",
+                             mqtt_stub, NULL), W5500_ERR_PARAM);
+    CHECK_EQ(w5500_mqtt_init(&mq, st.raw, 16, h, ip, 1883, "dev",
+                             mqtt_stub, NULL), W5500_ERR_NOMEM);
+    CHECK_EQ(w5500_mqtt_init(&mq, st.raw, sizeof(st), h, ip, 1883, "dev",
+                             mqtt_stub, NULL), W5500_OK);
+
+    w5500_deinit(h);
+}
+
 int main(void)
 {
     test_dhcp_parse();
@@ -629,6 +711,7 @@ int main(void)
     test_dns_timeout();
     test_sntp_parse();
     test_sntp_flow();
+    test_storage_alignment();
 
     if (g_failures == 0) {
         printf("OK: all protocol tests passed\n");

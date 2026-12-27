@@ -182,7 +182,8 @@ The full "get a lease -> resolve a name -> open TCP" chain lives in
 [examples/stm32f4_dhcp_dns](examples/stm32f4_dhcp_dns/main.c). Skeleton:
 
 ```c
-static uint8_t dhcp_mem[2048], dns_mem[2048];
+static W5500_STORAGE(dhcp_mem, 2048);
+static W5500_STORAGE(dns_mem, 2048);
 static w5500_dhcp_t *dhcp;
 static w5500_dns_t  *dns;
 static uint8_t dns_active;
@@ -210,8 +211,8 @@ static void on_dns(w5500_dns_t *d, const uint8_t ip[4],
     }
 }
 
-w5500_dhcp_init(&dhcp, dhcp_mem, sizeof dhcp_mem, h, mac, on_dhcp, NULL);
-w5500_dns_init(&dns, dns_mem, sizeof dns_mem, h,
+w5500_dhcp_init(&dhcp, dhcp_mem.raw, sizeof dhcp_mem, h, mac, on_dhcp, NULL);
+w5500_dns_init(&dns, dns_mem.raw, sizeof dns_mem, h,
                (const uint8_t[4]){0, 0, 0, 0}, on_dns, NULL);
 w5500_dhcp_start(dhcp, now_ms());
 

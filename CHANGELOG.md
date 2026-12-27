@@ -15,6 +15,9 @@ versioning: [Semantic Versioning](https://semver.org/).
   - `W5500_NO_STATS`: compile out the `stats` pointer and all counter
     increments (context 256 -> 248 B on 64-bit); `w5500_set_stats` becomes a
     no-op, `w5500_get_stats` returns NULL.
+  - `W5500_STORAGE(name, bytes)`: aligned caller storage for every module.
+    All `*_init()` (DHCP, DNS, SNTP, Modbus server/client, MQTT) reject
+    misaligned `mem` with `W5500_ERR_PARAM`; `W5500_CONTEXT_STORAGE` is built on it.
   - `W5500_DNS_NO_CACHE`: compile out the four-entry DNS answer cache
     (`w5500_dns_size()` 1912 -> 1344 B on 64-bit); `w5500_dns_set_cache`
     and `w5500_dns_cache_clear` become no-ops.
