@@ -411,6 +411,44 @@ static void test_cache_subsecond_ttl(void)
     CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
 }
 
+static void test_cache_time_wrap(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h = fixture_open();
+    w5500_dns_t *d = NULL;
+    static const uint8_t server[4] = {8, 8, 8, 8};
+    static const uint8_t ip[4] = {1, 2, 3, 4};
+    const uint32_t t0 = 0xFFFFFF00u;
+    const uint32_t t1 = t0 + 1000u;
+    uint8_t pkt[512];
+    uint16_t qid, len;
+    char name[] = "wrap.example.com";
+
+    CHECK_EQ(w5500_dns_init_multi(&d, mem, sizeof(mem), h, server, multi_cb,
+                                  NULL), W5500_OK);
+    w5500_dns_set_cache(d, 1u);
+    g_calls = 0u;
+
+    CHECK_EQ(w5500_dns_start(d, name, t0), W5500_OK);
+    qid = sent_qid();
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    len = build_a_reply(pkt, qid, name, ip, 60u);
+    mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_dns_poll(d, t0), W5500_OK);
+    CHECK_EQ(g_calls, 1u);
+
+    /* Cache lookup remains valid across uint32_t millisecond wrap. */
+    CHECK_EQ(w5500_dns_start(d, name, t1), W5500_OK);
+    CHECK_EQ(w5500_dns_poll(d, t1), W5500_OK);
+    CHECK_EQ(g_calls, 2u);
+    CHECK_EQ(g_ttl, 59u);
+    CHECK_EQ(sent_qid(), qid);
+
+    w5500_dns_stop(d);
+    w5500_deinit(h);
+    CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
+}
+
 #endif /* W5500_DNS_NO_CACHE */
 
 static void test_init_validation(void)
@@ -436,6 +474,7 @@ int main(void)
     test_cache_and_multi();
     test_cache_long_name();
     test_cache_subsecond_ttl();
+    test_cache_time_wrap();
 #endif
     test_init_validation();
     if (g_failures == 0) {

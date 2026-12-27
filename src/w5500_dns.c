@@ -412,12 +412,14 @@ static void dns_cache_clear(struct w5500_dns *d)
 
 static uint32_t dns_expire(uint32_t now, uint32_t ttl_s)
 {
-    uint64_t end = (uint64_t)now + (uint64_t)ttl_s * 1000u;
+    uint64_t duration = (uint64_t)ttl_s * 1000u;
 
-    if (end > 0x7FFFFFFFu) {
-        return 0x7FFFFFFFu;
+    /* Deadlines wrap with the millisecond clock. Keep intervals below half
+       the uint32_t range so signed deadline comparisons remain unambiguous. */
+    if (duration > 0x7FFFFFFFu) {
+        duration = 0x7FFFFFFFu;
     }
-    return (uint32_t)end;
+    return now + (uint32_t)duration;
 }
 
 static void dns_cache_put(struct w5500_dns *d,
