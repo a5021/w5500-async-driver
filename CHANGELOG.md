@@ -23,6 +23,8 @@ versioning: [Semantic Versioning](https://semver.org/).
     and `w5500_dns_cache_clear` become no-ops.
   - DNS resolver uses one packet buffer for query and reply (retries rebuild
     the query first): `w5500_dns_size()` 1912 -> 1400 B on 64-bit.
+  - DHCP client uses one packet buffer for request and reply (retries rebuild
+    the request first): `w5500_dhcp_size()` 1240 -> 664 B on 64-bit.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
     `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
     (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,

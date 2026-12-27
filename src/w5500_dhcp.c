@@ -64,8 +64,9 @@ struct w5500_dhcp {
     w5500_dhcp_cb_t  cb;
     void            *user;
 
-    uint8_t          rx[DHCP_MAX_PKT];
-    uint8_t          tx[DHCP_MAX_PKT];
+    /* One buffer: sendto() copies the request into the chip, so the reply can
+       reuse it; every retransmit rebuilds the request first. */
+    uint8_t          pkt[DHCP_MAX_PKT];
 };
 
 /* ------------------------------------------------------------------ */
@@ -192,7 +193,7 @@ int w5500_dhcp_parse_packet(const uint8_t *pkt, uint16_t len,
 }
 
 /**
- * Build a request packet in d->tx and return its length.
+ * Build a request packet in d->pkt and return its length.
  * @param requested_ip  Option 50 target; NULL omits it (DISCOVER).
  * @param server        Option 54 server id; NULL omits it.
  */
@@ -200,7 +201,7 @@ static uint16_t dhcp_build(struct w5500_dhcp *d, uint8_t type,
                            const uint8_t *requested_ip,
                            const uint8_t *server)
 {
-    uint8_t *b = d->tx;
+    uint8_t *b = d->pkt;
     uint16_t off;
 
     memset(b, 0, DHCP_MAX_PKT);
@@ -264,7 +265,7 @@ static w5500_result_t dhcp_transmit(struct w5500_dhcp *d, uint16_t len,
 
     rc = w5500_socket_sendto(d->sock,
                              (dest != NULL) ? dest : broadcast,
-                             DHCP_SERVER_PORT, d->tx, len, &sent);
+                             DHCP_SERVER_PORT, d->pkt, len, &sent);
     if (rc == W5500_ERR_BUSY) {
         return W5500_OK; /* previous SEND pending; retransmit later */
     }
@@ -395,15 +396,15 @@ w5500_result_t w5500_dhcp_poll(w5500_dhcp_t *dhcp, uint32_t now_ms)
     /* Drain a few replies per call so a burst cannot starve the caller. */
     while (packets < 4u) {
         uint16_t n = 0u;
-        w5500_result_t rc = w5500_socket_recv(dhcp->sock, dhcp->rx,
-                                              (uint16_t)sizeof(dhcp->rx), &n);
+        w5500_result_t rc = w5500_socket_recv(dhcp->sock, dhcp->pkt,
+                                              (uint16_t)sizeof(dhcp->pkt), &n);
         if (rc != W5500_OK) {
             return rc;
         }
         if (n == 0u) {
             break;
         }
-        dhcp_handle_reply(dhcp, dhcp->rx, n, now_ms);
+        dhcp_handle_reply(dhcp, dhcp->pkt, n, now_ms);
         packets++;
         if (dhcp->state == DHCP_STATE_OFF) {
             return W5500_OK;
