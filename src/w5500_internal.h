@@ -37,7 +37,7 @@ struct w5500_socket {
     uint8_t               send_pending; /**< SEND issued, SEND_OK not seen yet */
     uint8_t               peer_closed;  /**< FIN seen, RX still holds data */
     uint16_t              udp_remaining; /**< unread bytes of current UDP datagram */
-    w5500_sock_state_t    state;
+    uint8_t               state; /**< w5500_sock_state_t */
     w5500_event_cb_t      cb;
     void                 *user_arg;
 };
@@ -77,7 +77,7 @@ w5500_result_t w5500_write16(w5500_handle_t h, uint16_t addr, uint8_t bsb,
  * Read a 16-bit counter register (Sn_TX_FSR / Sn_RX_RSR) twice and retry
  * until both samples match, per the datasheet recommendation.
  */
-w5500_result_t w5500_read16_stable(w5500_handle_t h, uint16_t addr,
+w5500_result_t w5500_read16_consistent(w5500_handle_t h, uint16_t addr,
                                    uint8_t bsb, uint16_t *val);
 
 /* --- timed waits ---------------------------------------------------- */

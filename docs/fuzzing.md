@@ -15,7 +15,7 @@ normal crash.
 | `fuzz-poll` | `w5500_poll()` with IR/SR/PHYCFGR pokes, RX injections and re-entrant callbacks | callback-side slot mirror, safe re-entry from callbacks, `SIR` equals OR of `Sn_IR`, link callback fires only on a real change, lock balance |
 | `fuzz-send-recv` | `send/sendto/recv/rx_available/tx_free/get_peer` and NULL probes | `*sent <= len`, timeout or `ERR_BUSY` => `*sent == 0`, `*recvd <= pending`, RX_RSR matches the injection bookkeeping |
 | `fuzz-net-config` | network setters/getters, SETBUF matrix, timeout, link, SW_RESET, NULL probes | raw register image equals the API view, neighbouring bytes untouched, `rc == OK <=> kb in {1,2,4}` |
-| `fuzz-context` | `init`/`init_static`/`deinit` with a 0xA5 canary | nothing is written when `mem_size < context_size`; the canary survives `deinit` |
+| `fuzz-context` | `init`/`deinit` with a 0xA5 canary | caller storage is untouched when `mem_size < context_size`; the canary survives `deinit` |
 | `fuzz-spi-frame` | `w5500_ctrl_byte`, the emulator frame decoder, full write->read frames | exact `(BSB<<3)\|(RWB<<2)\|OM` layout, select->addr->ctrl->data->deselect framing |
 | `fuzz-dhcp` | DHCP reply decoder (`w5500_dhcp_parse_packet`) on arbitrary bytes | no OOB, option and cookie bounds, message type != 0 on success, lease inside the clamp range, deterministic |
 | `fuzz-dns` | DNS response codecs: legacy first-A decoder and CNAME-aware multi-A decoder (`w5500_dns_parse_response_ex`) with compression pointers and a caller-supplied name | no OOB and no pointer loops, output untouched on failure, a matching id required, deterministic multi-A decode |
@@ -76,7 +76,7 @@ corpus as an artifact and, on failure, the `crash-*` artifacts.
 
 ## Deliberately not fuzzed
 
-- **Double `w5500_deinit()`** - a documented use-after-free.
+- **Using a handle after `w5500_deinit()`** - not defended; `w5500_deinit()` never frees caller storage.
 - **The timeout value** - large values turn wait loops into extremely long
   inputs; the harnesses pin it to 4 ms instead.
 - **Real SPI** - covered by the emulator; `fuzz-spi-frame` checks the frame

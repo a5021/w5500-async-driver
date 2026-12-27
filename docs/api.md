@@ -100,8 +100,8 @@ Unknown bits or protocol/flag mismatches return `ERR_PARAM`.
 | `w5500_socket_sendto(sock, ip, port, data, len, &sent)` | UDP datagram | Same rules |
 | `w5500_socket_recv(sock, buf, len, &recvd)` | Receive | Non-blocking; `recvd == 0` when empty |
 | `w5500_socket_recvfrom(sock, buf, len, &recvd, ip, port)` | Receive + peer latch | Peer filled before data is consumed |
-| `w5500_socket_rx_available(sock, &bytes)` | Sn_RX_RSR, double-sampled | |
-| `w5500_socket_tx_free(sock, &bytes)` | Sn_TX_FSR, double-sampled | |
+| `w5500_socket_rx_available(sock, &bytes)` | Sn_RX_RSR, double-sampled | single read with `W5500_READ16_STABLE_SINGLE` |
+| `w5500_socket_tx_free(sock, &bytes)` | Sn_TX_FSR, double-sampled | single read with `W5500_READ16_STABLE_SINGLE` |
 | `w5500_socket_get_peer(sock, ip, &port)` | Sn_DIPR/DPORT | |
 
 ### Options and status

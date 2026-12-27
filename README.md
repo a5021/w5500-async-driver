@@ -93,7 +93,7 @@ network controller. One repository for every development stage (see
 │   ├── stm32f4_bench/      # Cycle-count benchmark (DWT)
 │   └── host_mock_demo/     # Full stack against the emulator (runs in CI)
 ├── tests/                # Unit tests + W5500 emulator + fuzz harnesses
-│   └── fuzz/             # 13 harnesses, corpus, dictionary (docs/fuzzing.md)
+│   └── fuzz/             # 17 harnesses, corpus, dictionary (docs/fuzzing.md)
 ├── docs/                 # Architecture, API, protocols, fuzzing, stages
 └── Makefile              # Host build for the core, tests and fuzzing
 ```
@@ -310,7 +310,7 @@ duplex (`full_duplex`).
 | `W5500_ERR_TIMEOUT` | chip did not answer in time | Sn_CR did not self-clear, Sn_SR did not reach the expected value |
 | `W5500_ERR_SPI` | platform failure | `spi_select`/`deselect`/`transfer_byte` not set |
 | `W5500_ERR_STATE` | operation invalid in this state | `send` on UDP, keep-alive probe not on ESTABLISHED |
-| `W5500_ERR_NOMEM` | no free slot | all four sockets are occupied |
+| `W5500_ERR_NOMEM` | no free slot / too little caller storage | all four sockets are occupied, or `mem_size` is smaller than `w5500_context_size()` |
 | `W5500_ERR_CHIP` | wrong chip on the bus | VERSIONR != 0x04 or RTR != 0x07D0 |
 | `W5500_ERR_BUSY` | resource busy | another `send` before `SEND_DONE` |
 

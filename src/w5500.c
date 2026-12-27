@@ -169,7 +169,7 @@ w5500_result_t w5500_write16(w5500_handle_t h, uint16_t addr, uint8_t bsb,
     return w5500_ll_write(h, addr, bsb, raw, 2u);
 }
 
-w5500_result_t w5500_read16_stable(w5500_handle_t h, uint16_t addr,
+w5500_result_t w5500_read16_consistent(w5500_handle_t h, uint16_t addr,
                                    uint8_t bsb, uint16_t *val)
 {
 #ifdef W5500_READ16_STABLE_SINGLE

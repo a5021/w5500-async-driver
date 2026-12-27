@@ -72,7 +72,7 @@ int main(void)
     CHECK_EQ(w5500_poll(h), W5500_OK);
 
     /* w5500_socket_tx_free(): one 16-bit Sn_TX_FSR read; default
-       w5500_read16_stable double-samples => 2 SPI transactions. */
+       w5500_read16_consistent double-samples => 2 SPI transactions. */
     before = st.spi_transfers;
     CHECK_EQ(w5500_socket_tx_free(s, &n), W5500_OK);
     CHECK_EQ(st.spi_transfers - before, 2u);

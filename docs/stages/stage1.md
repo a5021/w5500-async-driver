@@ -112,7 +112,7 @@ modules:
 │   ├── stm32f4_bench/
 │   └── host_mock_demo/   # Runs in CI against the emulator
 ├── tests/                # Unit tests + W5500 emulator + fuzz harnesses
-│   └── fuzz/             # 13 harnesses, corpus, dictionary
+│   └── fuzz/             # 17 harnesses, corpus, dictionary
 ├── docs/
 │   ├── README.md         # Stage tracker and document index
 │   ├── architecture.md   # Layers, execution model, locking, invariants

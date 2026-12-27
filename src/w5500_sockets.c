@@ -31,7 +31,7 @@ static w5500_result_t w5500_sock_read_sr(w5500_socket_t sock, uint8_t *sr)
 /* Pending bytes in the hardware RX buffer (caller holds the lock). */
 static w5500_result_t w5500_sock_rx_pending(w5500_socket_t sock, uint16_t *n)
 {
-    return w5500_read16_stable(sock->owner, W5500_Sn_RX_RSR,
+    return w5500_read16_consistent(sock->owner, W5500_Sn_RX_RSR,
                                W5500_BSB_SREG(sock->id), n);
 }
 
@@ -335,7 +335,7 @@ static w5500_result_t w5500_sock_tx_common(w5500_socket_t sock,
     }
     *sent = 0u;
 
-    rc = w5500_read16_stable(h, W5500_Sn_TX_FSR, W5500_BSB_SREG(sock->id),
+    rc = w5500_read16_consistent(h, W5500_Sn_TX_FSR, W5500_BSB_SREG(sock->id),
                              &free_sz);
     if (rc != W5500_OK) {
         return rc;
@@ -471,7 +471,7 @@ w5500_result_t w5500_socket_recvfrom(w5500_socket_t sock,
     h = sock->owner;
     w5500_lock(h);
 
-    rc = w5500_read16_stable(h, W5500_Sn_RX_RSR, W5500_BSB_SREG(sock->id),
+    rc = w5500_read16_consistent(h, W5500_Sn_RX_RSR, W5500_BSB_SREG(sock->id),
                              &avail);
     if (rc != W5500_OK) {
         w5500_unlock(h);
@@ -601,7 +601,7 @@ w5500_result_t w5500_socket_rx_available(w5500_socket_t sock, uint16_t *avail)
         return (rc != W5500_OK) ? rc : W5500_ERR_PARAM;
     }
     w5500_lock(sock->owner);
-    rc = w5500_read16_stable(sock->owner, W5500_Sn_RX_RSR,
+    rc = w5500_read16_consistent(sock->owner, W5500_Sn_RX_RSR,
                              W5500_BSB_SREG(sock->id), avail);
     w5500_unlock(sock->owner);
     return rc;
@@ -614,7 +614,7 @@ w5500_result_t w5500_socket_tx_free(w5500_socket_t sock, uint16_t *free_bytes)
         return (rc != W5500_OK) ? rc : W5500_ERR_PARAM;
     }
     w5500_lock(sock->owner);
-    rc = w5500_read16_stable(sock->owner, W5500_Sn_TX_FSR,
+    rc = w5500_read16_consistent(sock->owner, W5500_Sn_TX_FSR,
                              W5500_BSB_SREG(sock->id), free_bytes);
     w5500_unlock(sock->owner);
     return rc;

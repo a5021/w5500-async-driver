@@ -21,8 +21,8 @@ and use the public socket API only; the core does not know about them.
   no `malloc`/`free`. `w5500_deinit()` resets state, never frees.
 - The platform interface is copied into the context by value; the hooks
   themselves must stay valid forever.
-- A double `w5500_deinit()` is a documented use-after-free and is not
-  defended against.
+- Do not use a handle after `w5500_deinit()`; it resets caller-owned state
+  and never frees storage.
 
 ## Sockets and states
 
@@ -50,9 +50,10 @@ Four hardware sockets are tracked in a fixed array inside the context.
 2. Only sockets with their SIR bit set have `Sn_IR` read. TCP sockets without
    a pending bit fall back to a single `Sn_SR` read so passive closes are still
    noticed; UDP sockets skip it entirely (UDP has no passive close).
-3. Events are queued into a fixed array (`W5500_POLL_MAX_EVENTS = 16`, four
-   per socket). Events beyond the cap are dropped - a slot can produce at
-   most four per call, so this only matters for abnormal chip behaviour.
+3. Events are queued into a fixed array (`W5500_POLL_MAX_EVENTS`, default
+   16, four per socket; compile-time override). Events beyond the cap are
+   dropped - a slot can produce at most four per call, so this only matters
+   for abnormal chip behaviour.
 4. The lock is released and the callbacks run in the poll caller's context.
    Re-entering the driver from a callback is safe and exercised by
    `fuzz-poll`.
@@ -122,7 +123,7 @@ events are consumed before a protocol tries to transmit again.
   counting when the hook is NULL).
 - With `delay_us`, waits step in 100 us increments, giving much faster
   `open`/`listen`/command completion.
-- `w5500_read16_stable()` re-reads free-space counters until two samples
+- `w5500_read16_consistent()` re-reads free-space counters until two samples
   agree and gives up with `W5500_ERR_TIMEOUT` after eight mismatches. Build
   with `W5500_READ16_STABLE_SINGLE` to read once on known-stable registers
   (fewer SPI transactions); the default double-sample stays.
@@ -172,6 +173,6 @@ These are the properties the test suite and fuzzers enforce:
   sends).
 - `tests/test_w5500.c`, `tests/test_protocols.c`, `tests/test_modbus.c` cover
   the core, the protocol layers and Modbus against that emulator.
-- `tests/fuzz/` (13 harnesses) fuzzes register access, framing, event
+- `tests/fuzz/` (17 harnesses) fuzzes register access, framing, event
   dispatch, the data path, context lifetime and all protocol codecs and state
   machines. See `docs/fuzzing.md`.

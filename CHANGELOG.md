@@ -7,7 +7,7 @@ versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 - Analytic performance/size optimization knobs (no behavior change by default):
-  - `W5500_READ16_STABLE_SINGLE`: `w5500_read16_stable()` reads a 16-bit
+  - `W5500_READ16_STABLE_SINGLE`: `w5500_read16_consistent()` reads a 16-bit
     register once instead of double-sampling (only for known-stable
     registers; measured SPI transactions per call drop from 2 to 1).
   - `W5500_POLL_MAX_EVENTS`: `w5500_poll()` event-buffer capacity override.
@@ -44,7 +44,7 @@ versioning: [Semantic Versioning](https://semver.org/).
 - Basic HTTP examples: shared codec (`w5500_http.h`), STM32 HTTP client
   (DHCP -> DNS -> GET -> parsed status/headers/body), STM32 HTTP server
   (port 80, 200/404), host demo in CI, `tests/test_http.c`.
-- Stronger tests: unstable FSR/RSR counter (read16_stable timeout), UDP
+- Stronger tests: unstable FSR/RSR counter (read16_consistent timeout), UDP
   header error paths (truncated/inconsistent), partial datagrams, two-step
   DHCP renew (unicast + NAK), Modbus callback exception 04, SNTP LI=3.
   `fuzz-send-recv` now fuzzes the unstable-counter knob.
