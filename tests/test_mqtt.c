@@ -76,16 +76,22 @@ static void test_codec(void)
         CHECK_EQ(memcmp(pkt.payload, "OK", 2), 0);
         CHECK_EQ(consumed, sizeof(pub));
     }
-    /* CONNACK success and failure. */
+    /* CONNACK success, session-present and failure. */
     {
         static const uint8_t ack[] = {0x20, 2, 0, 0};
+        static const uint8_t sp[] = {0x20, 2, 1, 0};
+        static const uint8_t bad[] = {0x20, 2, 0, 5};
+        static const uint8_t badsp[] = {0x20, 2, 2, 0};
         CHECK_EQ(w5500_mqtt_parse(ack, sizeof(ack), &pkt, &consumed), 0);
         CHECK_EQ(pkt.flags, 0);
-    }
-    {
-        static const uint8_t bad[] = {0x20, 2, 0, 5};
+        CHECK_EQ(pkt.return_code, 0);
+        CHECK_EQ(pkt.session_present, 0);
+        CHECK_EQ(w5500_mqtt_parse(sp, sizeof(sp), &pkt, &consumed), 0);
+        CHECK_EQ(pkt.session_present, 1);
         CHECK_EQ(w5500_mqtt_parse(bad, sizeof(bad), &pkt, &consumed), 0);
-        CHECK_EQ(pkt.flags, 5);
+        CHECK_EQ(pkt.flags, 0);
+        CHECK_EQ(pkt.return_code, 5);
+        CHECK_EQ(w5500_mqtt_parse(badsp, sizeof(badsp), &pkt, &consumed), -1);
     }
     /* Truncated and malformed frames. */
     {
@@ -253,6 +259,62 @@ static void test_client_errors(void)
     CHECK_EQ(g_events, 1u);
     CHECK_EQ(g_last_event, W5500_MQTT_EVENT_ERROR);
 
+    /* Clean session must not receive session-present = 1. */
+    {
+        static const uint8_t sp[] = {0x20, 2, 1, 0};
+        CHECK_EQ(w5500_mqtt_connect(c, 0u, 0u, 1u, NULL, NULL), W5500_OK);
+        pump(h, c, 0u, 2u);
+        mock_w5500_inject_rx(0, sp, sizeof(sp));
+        pump(h, c, 0u, 3u);
+        CHECK_EQ(g_events, 2u);
+        CHECK_EQ(g_last_event, W5500_MQTT_EVENT_ERROR);
+        CHECK_EQ(w5500_mqtt_poll(c, 0u), W5500_ERR_STATE);
+    }
+
+    w5500_mqtt_stop(c);
+    w5500_deinit(h);
+}
+
+static void test_client_keepalive_and_suback(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h = fixture_open();
+    w5500_mqtt_t *c = NULL;
+    static const uint8_t broker[4] = {10, 0, 0, 5};
+    static const uint8_t connack[] = {0x20, 2, 0, 0};
+    static const uint8_t suback_fail[] = {0x90, 3, 0, 1, 0x80};
+
+    g_events = 0u;
+    CHECK_EQ(w5500_mqtt_init(&c, mem, sizeof(mem), h, broker, 1883u,
+                             "dev1", on_mqtt, NULL), W5500_OK);
+    CHECK_EQ(w5500_mqtt_connect(c, 0u, 60u, 1u, NULL, NULL), W5500_OK);
+    pump(h, c, 0u, 3u);
+    mock_w5500_inject_rx(0, connack, sizeof(connack));
+    pump(h, c, 0u, 3u);
+
+    /* An outbound PUBLISH resets the keepalive timer. */
+    CHECK_EQ(w5500_mqtt_publish(c, 20000u, "x", (const uint8_t *)"v", 1u, 0u),
+             W5500_OK);
+    pump(h, c, 20000u, 2u);
+    CHECK_EQ(g_mock.last_sent[0][0], 0x30);
+    pump(h, c, 30000u, 2u);
+    CHECK_EQ(g_mock.last_sent[0][0], 0x30); /* no PINGREQ yet */
+    pump(h, c, 50000u, 2u);
+    CHECK_EQ(g_mock.last_sent[0][0], 0xC0);
+
+    /* Invalid QoS does not consume a packet id; refused SUBACK is an ERROR. */
+    CHECK_EQ(w5500_mqtt_subscribe(c, 50000u, "x", 2u), W5500_ERR_PARAM);
+    CHECK_EQ(w5500_mqtt_subscribe(c, 50000u, "x", 0u), W5500_OK);
+    pump(h, c, 50000u, 2u);
+    CHECK_EQ(g_mock.last_sent[0][0], 0x82);
+    CHECK_EQ(g_mock.last_sent[0][2], 0x00);
+    CHECK_EQ(g_mock.last_sent[0][3], 0x01);
+    mock_w5500_inject_rx(0, suback_fail, sizeof(suback_fail));
+    pump(h, c, 50000u, 2u);
+    CHECK_EQ(g_last_event, W5500_MQTT_EVENT_ERROR);
+    CHECK_EQ(w5500_mqtt_publish(c, 50000u, "x", (const uint8_t *)"v", 1u, 0u),
+             W5500_OK);
+
     w5500_mqtt_stop(c);
     w5500_deinit(h);
 }
@@ -375,6 +437,7 @@ int main(void)
     test_codec();
     test_client_flow();
     test_client_errors();
+    test_client_keepalive_and_suback();
     test_client_framing();
     test_client_reentrancy_and_puback();
     test_init_validation();

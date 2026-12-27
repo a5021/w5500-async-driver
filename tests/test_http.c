@@ -58,6 +58,19 @@ static void test_parse_response(void)
                                       &vlen) == NULL);
         CHECK(w5500_http_header_value(NULL, 0u, "Content-Length",
                                       &vlen) == NULL);
+        v = w5500_http_header_value(out.headers, out.headers_len,
+                                    "content-type", &vlen);
+        CHECK(v != NULL);
+        CHECK_EQ(vlen, 10);
+        CHECK_EQ(v != NULL && memcmp(v, "text/plain", 10), 0);
+    }
+    /* Tab OWS is trimmed; header names are case-insensitive. */
+    {
+        static const uint8_t tab[] =
+            "HTTP/1.1 200 OK\r\ncontent-length:\t 2 \r\n\r\nAB";
+        CHECK_EQ(w5500_http_parse_response(tab, sizeof(tab) - 1u, &out), 0);
+        CHECK_EQ(out.body_len, 2);
+        CHECK_EQ(out.truncated, 0);
     }
 }
 
@@ -87,10 +100,33 @@ static void test_parse_response_errors(void)
             "HTTP/1.0 200 OK\r\nContent-Length: xx\r\n\r\n";
         CHECK_EQ(w5500_http_parse_response(bad, sizeof(bad) - 1u, &out), -1);
     }
-    /* Missing reason phrase. */
+    /* Empty reason phrase is valid. */
     {
-        static const uint8_t bad[] = "HTTP/1.0 200\r\n\r\n";
-        CHECK_EQ(w5500_http_parse_response(bad, sizeof(bad) - 1u, &out), -1);
+        static const uint8_t empty_reason[] = "HTTP/1.0 200\r\n\r\n";
+        CHECK_EQ(w5500_http_parse_response(empty_reason,
+                                           sizeof(empty_reason) - 1u, &out), 0);
+        CHECK_EQ(out.status, 200);
+        CHECK_EQ(out.reason_len, 0);
+    }
+    /* Chunked transfer encoding is rejected, not passed through as body. */
+    {
+        static const uint8_t chunked[] =
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+            "5\r\nhello\r\n0\r\n\r\n";
+        CHECK_EQ(w5500_http_parse_response(chunked, sizeof(chunked) - 1u,
+                                           &out), -1);
+    }
+    /* Long reason phrases are not truncated to 8 bits. */
+    {
+        uint8_t long_reason[340];
+        uint16_t k;
+        memcpy(long_reason, "HTTP/1.1 200 ", 13u);
+        for (k = 0; k < 300u; k++) {
+            long_reason[13u + k] = 'R';
+        }
+        memcpy(long_reason + 313u, "\r\nContent-Length: 0\r\n\r\n", 23u);
+        CHECK_EQ(w5500_http_parse_response(long_reason, 336u, &out), 0);
+        CHECK_EQ(out.reason_len, 300u);
     }
     /* Overflowing or non-3-digit status and bad version digit. */
     {
@@ -118,11 +154,17 @@ static void test_parse_truncated_body(void)
 {
     static const uint8_t rsp[] =
         "HTTP/1.0 200 OK\r\nContent-Length: 10\r\n\r\n1234";
+    static const uint8_t extra[] =
+        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nABHTTP/1.1 404 Nope\r\n\r\n";
     w5500_http_response_t out;
 
     CHECK_EQ(w5500_http_parse_response(rsp, sizeof(rsp) - 1u, &out), 0);
     CHECK_EQ(out.body_len, 4);
     CHECK_EQ(out.truncated, 1);
+    CHECK_EQ(w5500_http_parse_response(extra, sizeof(extra) - 1u, &out), 0);
+    CHECK_EQ(out.body_len, 2);
+    CHECK_EQ(out.truncated, 0);
+    CHECK_EQ(memcmp(out.body, "AB", 2), 0);
 }
 
 static void test_build_get(void)

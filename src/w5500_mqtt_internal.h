@@ -36,6 +36,8 @@ typedef struct {
     uint8_t        flags;         /**< low nibble of fixed header */
     uint8_t        qos;           /**< PUBLISH QoS */
     uint8_t        retain;        /**< PUBLISH retain flag */
+    uint8_t        session_present; /**< CONNACK session-present flag */
+    uint8_t        return_code;   /**< CONNACK/SUBACK status code */
     uint16_t       packet_id;     /**< PUBACK/SUBACK/SUBSCRIBE id */
     const uint8_t *topic;         /**< PUBLISH topic (NULL if absent) */
     uint16_t       topic_len;

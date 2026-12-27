@@ -24,7 +24,7 @@ extern "C" {
 typedef struct {
     uint16_t       status;        /**< e.g. 200 or 404 */
     const char    *reason;        /**< pointer into the input buffer */
-    uint8_t        reason_len;    /**< length of the reason phrase */
+    uint16_t       reason_len;    /**< length of the reason phrase */
     const uint8_t *headers;       /**< status line + headers block */
     uint16_t       headers_len;   /**< bytes of headers including CRLFs */
     const uint8_t *body;          /**< pointer into the input buffer */
@@ -41,8 +41,8 @@ typedef struct {
 } w5500_http_request_t;
 
 /**
- * @brief Find a named header in a header block (case-sensitive).
- * @return Value pointer and length, or NULL when absent.
+ * @brief Find a named header in a header block (case-insensitive).
+ * @return Value pointer and length (leading/trailing OWS trimmed), or NULL.
  */
 const char *w5500_http_header_value(const uint8_t *headers, uint16_t len,
                               const char *name, uint16_t *value_len);

@@ -67,6 +67,12 @@ versioning: [Semantic Versioning](https://semver.org/).
 - HTTP: builders reject NULL inputs and invalid status codes; response
   status requires HTTP/1.0|1.1 and exactly three digits; request method/path
   longer than 255 bytes are rejected.
+- MQTT: outbound packets reset the keepalive timer; refused SUBACK emits
+  ERROR; invalid SUBSCRIBE does not consume a packet id; clean-session
+  CONNACK with session-present is rejected.
+- HTTP: `body_len` is capped at `Content-Length`; header lookup is
+  case-insensitive with OWS trimming; `Transfer-Encoding` responses are
+  rejected; empty reason phrases are accepted; `reason_len` is 16-bit.
   - DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
     656 B in the `-Os` stack-usage report.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument

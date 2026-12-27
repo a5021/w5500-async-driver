@@ -170,14 +170,16 @@ tick driven, keeps all state in caller-owned memory and uses no heap.
   time. `ERR_BUSY` means the previous packet has not been sent yet.
 - Call `w5500_mqtt_poll()` alongside `w5500_poll()` on every tick. It sends
   queued packets, drains and parses inbound frames, emits callbacks and
-  sends PINGREQ after half the keepalive interval without broker traffic.
-  Fragmented TCP reads are reassembled. Calling `w5500_mqtt_poll()` from a
-  callback returns `ERR_BUSY`.
+  sends PINGREQ after half the keepalive interval without outbound control
+  traffic. Fragmented TCP reads are reassembled. Calling `w5500_mqtt_poll()`
+  from a callback returns `ERR_BUSY`.
 - The callback receives CONNECTED, PUBLISH (topic and payload point into the
   client's RX buffer and stay valid only for the call), SUBACK,
   DISCONNECTED and ERROR. Copy any data the application needs to keep.
 - Inbound QoS 1 PUBLISH is acknowledged with PUBACK. Packets with invalid
-  fixed-header flags or QoS 3 are rejected.
+  fixed-header flags or QoS 3 are rejected. A refused SUBACK emits ERROR
+  without closing the session; a clean-session CONNACK with session-present
+  set is rejected.
 - A refused CONNACK, a connect timeout (5 s), a link error, a malformed
   frame or a packet larger than the RX buffer closes the socket and emits
   ERROR/DISCONNECTED. `w5500_mqtt_stop()` closes without a callback; after

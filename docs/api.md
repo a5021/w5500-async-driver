@@ -255,6 +255,9 @@ uint16_t payload_len, void *user)`. Topic and payload are non-NULL only for
 `W5500_MQTT_EVENT_PUBLISH` and are valid for the call only. Other events are
 `CONNECTED`, `SUBACK`, `DISCONNECTED` and `ERROR`. Calling `poll()` from the
 callback returns `ERR_BUSY`; inbound QoS 1 PUBLISH is acknowledged with PUBACK.
+A SUBACK refusal code (`0x80..0xFF`) emits `ERROR` without closing the session.
+A clean-session connection rejects a CONNACK with `session-present` set;
+outbound packets reset the keepalive timer.
 
 ## HTTP (`include/w5500_http.h`)
 
@@ -269,13 +272,16 @@ alias the input buffer and stay valid only while that buffer is alive.
 | `w5500_http_build_get(buf, cap, path, host)` | Build an HTTP/1.0 GET request |
 | `w5500_http_build_response(buf, cap, status, content_type, body, len)` | Build an HTTP/1.0 response |
 
-A response status line must use HTTP/1.0 or 1.1, a three-digit status and a
-reason phrase. Request method and path are limited to 255 bytes. Builders
-return 0 for NULL pointers, a non-zero body length with a NULL body, or a
-status outside 1..999.
+A response status line must use HTTP/1.0 or 1.1 and a three-digit status; the
+reason phrase may be empty. Header names are matched case-insensitively and
+OWS around values is trimmed. Request method and path are limited to 255
+bytes. Builders return 0 for NULL pointers, a non-zero body length with a
+NULL body, or a status outside 1..999.
 
 `w5500_http_response_t` carries `status`, `reason`/`reason_len`,
-`headers`/`headers_len`, `body`/`body_len` and a `truncated` flag set when
-`Content-Length` exceeds the available bytes. `w5500_http_request_t` carries
+`headers`/`headers_len`, `body`/`body_len` and a `truncated` flag.
+`body_len` is capped at `Content-Length`; `truncated` is set when
+`Content-Length` exceeds the available bytes. Responses with
+`Transfer-Encoding` (chunked) are rejected. `w5500_http_request_t` carries
 `method`/`method_len` and `path`/`path_len`. Scope: no TLS, chunked encoding,
 keep-alive or POST.

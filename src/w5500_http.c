@@ -19,6 +19,30 @@ static const char *http_reason(uint16_t status)
     }
 }
 
+static int http_name_eq(const uint8_t *p, uint16_t len, const char *name,
+                        size_t nlen)
+{
+    size_t i;
+
+    if ((size_t)len != nlen) {
+        return 0;
+    }
+    for (i = 0u; i < nlen; i++) {
+        uint8_t a = p[i];
+        uint8_t b = (uint8_t)name[i];
+        if (a >= 'A' && a <= 'Z') {
+            a = (uint8_t)(a - 'A' + 'a');
+        }
+        if (b >= 'A' && b <= 'Z') {
+            b = (uint8_t)(b - 'A' + 'a');
+        }
+        if (a != b) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 const char *w5500_http_header_value(const uint8_t *headers, uint16_t len,
                               const char *name, uint16_t *value_len)
 {
@@ -58,11 +82,18 @@ const char *w5500_http_header_value(const uint8_t *headers, uint16_t len,
                 }
             }
         }
-        if (found != 0u && (uint16_t)(colon - off) == (uint16_t)nlen &&
-            memcmp(headers + off, name, nlen) == 0) {
+        if (found != 0u &&
+            http_name_eq(headers + off, (uint16_t)(colon - off), name,
+                         nlen)) {
             uint16_t vstart = (uint16_t)(colon + 1u);
-            while (vstart < line_end && headers[vstart] == ' ') {
+            while (vstart < line_end &&
+                   (headers[vstart] == ' ' || headers[vstart] == '\t')) {
                 vstart++;
+            }
+            while (line_end > vstart &&
+                   (headers[line_end - 1u] == ' ' ||
+                    headers[line_end - 1u] == '\t')) {
+                line_end--;
             }
             if (value_len != NULL) {
                 *value_len = (uint16_t)(line_end - vstart);
@@ -86,8 +117,11 @@ int w5500_http_parse_response(const uint8_t *buf, uint16_t len,
     uint8_t sep_found = 0u;
     uint16_t hdr_start;
     const char *cl;
+    const char *te;
     uint16_t cl_len = 0u;
+    uint16_t te_len = 0u;
     uint32_t content_len = 0u;
+    int has_cl = 0;
 
     if (buf == NULL || out == NULL || len < 16u) {
         return -1;
@@ -109,7 +143,9 @@ int w5500_http_parse_response(const uint8_t *buf, uint16_t len,
     }
     {
         uint16_t p = 9u; /* first status digit (after "HTTP/1.x ") */
-        if (p + 4u > sep) {
+        uint16_t r;
+
+        if (p + 3u > sep) {
             return -1;
         }
         for (; p < sep && buf[p] >= '0' && buf[p] <= '9'; p++) {
@@ -118,17 +154,21 @@ int w5500_http_parse_response(const uint8_t *buf, uint16_t len,
             }
             status = (uint16_t)(status * 10u + (uint16_t)(buf[p] - '0'));
         }
-        if (p != 12u || status == 0u || buf[p] != ' ') {
+        if (p != 12u || status == 0u) {
             return -1;
         }
-        out->reason = (const char *)(buf + p + 1u); /* skip the space */
-        {
-            uint16_t r = (uint16_t)(p + 1u);
-            while (r < sep && buf[r] != '\r') {
-                r++;
+        if (p < sep) {
+            if (buf[p] != ' ') {
+                return -1;
             }
-            out->reason_len = (uint8_t)(r - p - 1u);
+            p++; /* skip the space before an optional reason phrase */
         }
+        out->reason = (const char *)(buf + p);
+        r = p;
+        while (r < sep && buf[r] != '\r') {
+            r++;
+        }
+        out->reason_len = (uint16_t)(r - p);
     }
 
     hdr_start = (uint16_t)(sep + 4u);
@@ -136,12 +176,20 @@ int w5500_http_parse_response(const uint8_t *buf, uint16_t len,
     out->headers = buf + 9u;
     out->headers_len = (uint16_t)(sep - 9u);
 
+    te = w5500_http_header_value(buf + 9u, (uint16_t)(sep - 9u),
+                                 "Transfer-Encoding", &te_len);
+    if (te != NULL) {
+        return -1; /* chunked/transfer-encoded bodies are out of scope */
+    }
+    (void)te_len;
     cl = w5500_http_header_value(buf + 9u, (uint16_t)(sep - 9u), "Content-Length",
                            &cl_len);
-    if (cl == NULL || cl_len == 0u) {
-        content_len = 0u; /* no body */
-    } else {
+    has_cl = (cl != NULL);
+    if (has_cl) {
         uint16_t k;
+        if (cl_len == 0u) {
+            return -1;
+        }
         for (k = 0; k < cl_len; k++) {
             if (cl[k] < '0' || cl[k] > '9') {
                 return -1;
@@ -154,8 +202,17 @@ int w5500_http_parse_response(const uint8_t *buf, uint16_t len,
     }
 
     out->body = buf + hdr_start;
-    out->body_len = (uint16_t)(len - hdr_start);
-    out->truncated = (uint8_t)((content_len > out->body_len) ? 1u : 0u);
+    {
+        uint16_t avail = (uint16_t)(len - hdr_start);
+        if (has_cl && content_len < (uint32_t)avail) {
+            out->body_len = (uint16_t)content_len;
+            out->truncated = 0u;
+        } else {
+            out->body_len = avail;
+            out->truncated =
+                (uint8_t)((has_cl && content_len > (uint32_t)avail) ? 1u : 0u);
+        }
+    }
     return 0;
 }
 
