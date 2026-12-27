@@ -512,11 +512,13 @@ w5500_result_t w5500_socket_recvfrom(w5500_socket_t sock,
             w5500_unlock(h);
             return W5500_ERR_STATE;
         }
+        memcpy(sock->udp_peer_ip, hdr, 4u);
+        sock->udp_peer_port = (uint16_t)(((uint16_t)hdr[4] << 8) | hdr[5]);
         if (ip != NULL) {
-            memcpy(ip, hdr, 4u);
+            memcpy(ip, sock->udp_peer_ip, 4u);
         }
         if (port != NULL) {
-            *port = (uint16_t)(((uint16_t)hdr[4] << 8) | hdr[5]);
+            *port = sock->udp_peer_port;
         }
         rd = (uint16_t)(rd + 8u); /* skip header in chip RX memory */
         avail = payload;          /* only this datagram's payload is ours */
@@ -544,7 +546,13 @@ w5500_result_t w5500_socket_recvfrom(w5500_socket_t sock,
             return W5500_ERR_STATE;
         }
         avail = sock->udp_remaining;
-    } else if (ip != NULL || port != NULL) {
+        if (ip != NULL) {
+            memcpy(ip, sock->udp_peer_ip, 4u);
+        }
+        if (port != NULL) {
+            *port = sock->udp_peer_port;
+        }
+    } else if (!is_udp && (ip != NULL || port != NULL)) {
         /* TCP peer is latched in Sn_DIPR/Sn_DPORT before data is consumed. */
         if (ip != NULL) {
             rc = w5500_ll_read(h, W5500_Sn_DIPR, W5500_BSB_SREG(sock->id), ip,

@@ -48,6 +48,8 @@ versioning: [Semantic Versioning](https://semver.org/).
 - Modbus client: after a resend, a late tail of the previous reply no longer
   corrupts the new reply frame; resend reports send errors instead of
   ignoring them.
+- UDP `recvfrom()` reports the datagram source on every chunk and no longer
+  overwrites it with the TCP `Sn_DIPR`/`Sn_DPORT` latch.
   - DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
     656 B in the `-Os` stack-usage report.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument

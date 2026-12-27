@@ -38,6 +38,8 @@ struct w5500_socket {
     uint8_t               peer_closed;  /**< FIN seen, RX still holds data */
     uint16_t              udp_remaining; /**< unread bytes of current UDP datagram */
     uint8_t               state; /**< w5500_sock_state_t */
+    uint8_t               udp_peer_ip[4]; /**< source IP of that datagram */
+    uint16_t              udp_peer_port;  /**< source port of that datagram */
     w5500_event_cb_t      cb;
     void                 *user_arg;
 };

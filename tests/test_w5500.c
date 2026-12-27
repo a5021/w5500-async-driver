@@ -534,26 +534,46 @@ static void test_udp_partial_read(void)
     w5500_socket_t s = NULL;
     static const uint8_t datagram[4] = {1, 2, 3, 4};
     uint8_t buf[8];
+    uint8_t ip[4];
     uint16_t n = 0u;
+    uint16_t port = 0u;
 
     evt_reset();
     CHECK_EQ(w5500_socket_open(h, W5500_PROTO_UDP, 6000u, evt_cb, NULL, &s),
              W5500_OK);
     mock_w5500_inject_rx(0, datagram, sizeof(datagram));
+    /* Poison the socket destination registers: a UDP reply's source comes
+       from the RX header, not from Sn_DIPR/Sn_DPORT. */
+    g_mock.sreg[0][W5500_Sn_DIPR] = 9u;
+    g_mock.sreg[0][W5500_Sn_DIPR + 1u] = 9u;
+    g_mock.sreg[0][W5500_Sn_DIPR + 2u] = 9u;
+    g_mock.sreg[0][W5500_Sn_DIPR + 3u] = 9u;
+    g_mock.sreg[0][W5500_Sn_DPORT] = 0x12u;
+    g_mock.sreg[0][W5500_Sn_DPORT + 1u] = 0x34u;
     CHECK_EQ(w5500_poll(h), W5500_OK);
 
     /* Read the 4-byte datagram in two chunks: the 8-byte UDP header is
-       consumed once, not per read. */
-    CHECK_EQ(w5500_socket_recv(s, buf, 2u, &n), W5500_OK);
+       consumed once, not per read, and the peer is reported on every chunk. */
+    memset(ip, 0, sizeof(ip));
+    CHECK_EQ(w5500_socket_recvfrom(s, buf, 2u, &n, ip, &port), W5500_OK);
     CHECK_EQ(n, 2u);
     CHECK_EQ(buf[0], 1);
     CHECK_EQ(buf[1], 2);
+    CHECK_EQ(ip[0], 10u);
+    CHECK_EQ(ip[3], 1u);
+    CHECK_EQ(port, 5000u);
     CHECK_EQ(w5500_socket_rx_available(s, &n), W5500_OK);
     CHECK_EQ(n, 2u);
-    CHECK_EQ(w5500_socket_recv(s, buf, sizeof(buf), &n), W5500_OK);
+    memset(ip, 0, sizeof(ip));
+    port = 0u;
+    CHECK_EQ(w5500_socket_recvfrom(s, buf, sizeof(buf), &n, ip, &port),
+             W5500_OK);
     CHECK_EQ(n, 2u);
     CHECK_EQ(buf[0], 3);
     CHECK_EQ(buf[1], 4);
+    CHECK_EQ(ip[0], 10u);
+    CHECK_EQ(ip[3], 1u);
+    CHECK_EQ(port, 5000u);
     CHECK_EQ(w5500_socket_rx_available(s, &n), W5500_OK);
     CHECK_EQ(n, 0u);
     CHECK_EQ(w5500_socket_close(s), W5500_OK);
