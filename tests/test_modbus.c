@@ -616,6 +616,8 @@ static void test_client_timeout(void)
     static uint8_t mem[8192];
     w5500_handle_t h = fixture_open();
     w5500_modbus_client_t *cli = NULL;
+    uint8_t partial[8];
+    uint16_t txid;
 
     CHECK_EQ(open_client(h, &cli, mem, sizeof(mem)), W5500_OK);
     g_cli_calls = 0u;
@@ -626,12 +628,72 @@ static void test_client_timeout(void)
     cli_pump(h, cli, 0u);
     CHECK_EQ(g_cli_calls, 0u);
 
+    /* A partial reply overwrites the shared packet buffer; the resend has to
+       rebuild the request from the latched fields. */
+    txid = rd16(g_mock.last_sent[0]);
+    put16b(partial, txid);
+    put16b(partial + 2, 0u);
+    put16b(partial + 4, 7u);
+    partial[6] = 1u;
+    partial[7] = 3u;
+    mock_w5500_inject_rx(0, partial, 8u);
+    (void)w5500_poll(h);
+
     /* One resend at 2 s, failure at 4 s. */
     (void)w5500_modbus_client_poll(cli, 2000u);
     CHECK_EQ(g_cli_calls, 0u);
+    CHECK_EQ(g_mock.last_sent_len[0], 12);
+    CHECK_EQ(rd16(g_mock.last_sent[0]), txid);
+    CHECK_EQ(g_mock.last_sent[0][7], 3);
+    CHECK_EQ(rd16(g_mock.last_sent[0] + 8), 0u);
+    CHECK_EQ(rd16(g_mock.last_sent[0] + 10), 1u);
     (void)w5500_modbus_client_poll(cli, 4000u);
     CHECK_EQ(g_cli_calls, 1u);
     CHECK_EQ(g_cli_status, W5500_ERR_TIMEOUT);
+
+    w5500_modbus_client_stop(cli);
+    w5500_deinit(h);
+}
+
+static void test_client_write_multiple_resend(void)
+{
+    static uint8_t mem[8192];
+    w5500_handle_t h = fixture_open();
+    w5500_modbus_client_t *cli = NULL;
+    uint8_t partial[8];
+    uint16_t vals[2];
+    uint16_t txid;
+
+    vals[0] = 0x1234u;
+    vals[1] = 0xABCDu;
+    CHECK_EQ(open_client(h, &cli, mem, sizeof(mem)), W5500_OK);
+    g_cli_calls = 0u;
+    CHECK_EQ(w5500_modbus_client_write_multiple(cli, 0u, 1u, 0x40u, vals, 2u),
+             W5500_OK);
+    cli_pump(h, cli, 0u);
+    txid = rd16(g_mock.last_sent[0]);
+    CHECK_EQ(g_mock.last_sent_len[0], 17);
+    CHECK_EQ(g_mock.last_sent[0][7], 16);
+    CHECK_EQ(rd16(g_mock.last_sent[0] + 8), 0x40u);
+    CHECK_EQ(rd16(g_mock.last_sent[0] + 10), 2u);
+    CHECK_EQ(g_mock.last_sent[0][12], 4u);
+    CHECK_EQ(rd16(g_mock.last_sent[0] + 13), 0x1234u);
+    CHECK_EQ(rd16(g_mock.last_sent[0] + 15), 0xABCDu);
+
+    put16b(partial, txid);
+    put16b(partial + 2, 0u);
+    put16b(partial + 4, 6u);
+    partial[6] = 1u;
+    partial[7] = 16u;
+    mock_w5500_inject_rx(0, partial, 8u);
+    (void)w5500_poll(h);
+    (void)w5500_modbus_client_poll(cli, 2000u);
+    CHECK_EQ(g_mock.last_sent_len[0], 17);
+    CHECK_EQ(rd16(g_mock.last_sent[0]), txid);
+    CHECK_EQ(g_mock.last_sent[0][7], 16);
+    CHECK_EQ(rd16(g_mock.last_sent[0] + 8), 0x40u);
+    CHECK_EQ(rd16(g_mock.last_sent[0] + 13), 0x1234u);
+    CHECK_EQ(rd16(g_mock.last_sent[0] + 15), 0xABCDu);
 
     w5500_modbus_client_stop(cli);
     w5500_deinit(h);
@@ -651,6 +713,7 @@ int main(void)
     test_client_read();
     test_client_write_and_exception();
     test_client_timeout();
+    test_client_write_multiple_resend();
 
     if (g_failures == 0) {
         printf("OK: all modbus tests passed\n");

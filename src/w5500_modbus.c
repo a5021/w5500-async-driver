@@ -568,12 +568,15 @@ struct w5500_modbus_client {
     uint16_t            txid;
     uint16_t            txid_counter;
     uint16_t            expect_count;
+    uint16_t            addr;
+    uint16_t            req_count;
     uint16_t            req_len;
     uint16_t            rx_len;
     uint32_t            t_last;
 
-    uint8_t             req[W5500_MB_FRAME_MAX];
-    uint8_t             rx[W5500_MB_FRAME_MAX];
+    /* One buffer: the request is rebuilt before a resend after any reply
+       bytes may have overwritten it. */
+    uint8_t             pkt[W5500_MB_FRAME_MAX];
     uint16_t            result[125];
 };
 
@@ -684,6 +687,49 @@ static w5500_result_t mb_client_begin(struct w5500_modbus_client *cli,
     return W5500_OK;
 }
 
+/* Rebuild the request from the latched fields; needed for the resend because
+   the shared buffer may have been overwritten by reply bytes. */
+static uint16_t mb_client_build(struct w5500_modbus_client *cli)
+{
+    uint16_t i;
+    uint16_t n;
+
+    switch (cli->fc) {
+    case W5500_MB_FC_READ_HOLDING:
+    case W5500_MB_FC_READ_INPUT:
+        (void)mbap_write(cli->pkt, cli->txid, 6u, cli->unit);
+        cli->pkt[7] = cli->fc;
+        put16(cli->pkt + 8, cli->addr);
+        put16(cli->pkt + 10, cli->req_count);
+        n = 12u;
+        break;
+    case W5500_MB_FC_WRITE_SINGLE:
+        (void)mbap_write(cli->pkt, cli->txid, 6u, cli->unit);
+        cli->pkt[7] = cli->fc;
+        put16(cli->pkt + 8, cli->addr);
+        put16(cli->pkt + 10, cli->result[0]);
+        n = 12u;
+        break;
+    case W5500_MB_FC_WRITE_MULTIPLE:
+        (void)mbap_write(cli->pkt, cli->txid,
+                         (uint16_t)(7u + 2u * cli->req_count), cli->unit);
+        cli->pkt[7] = cli->fc;
+        put16(cli->pkt + 8, cli->addr);
+        put16(cli->pkt + 10, cli->req_count);
+        cli->pkt[12] = (uint8_t)(2u * cli->req_count);
+        for (i = 0u; i < cli->req_count; i++) {
+            put16(cli->pkt + 13u + 2u * i, cli->result[i]);
+        }
+        n = (uint16_t)(13u + 2u * cli->req_count);
+        break;
+    default:
+        n = 0u;
+        break;
+    }
+    cli->req_len = n;
+    return n;
+}
+
 w5500_result_t w5500_modbus_client_read(w5500_modbus_client_t *cli,
                                         uint32_t now_ms,
                                         uint8_t unit,
@@ -701,17 +747,15 @@ w5500_result_t w5500_modbus_client_read(w5500_modbus_client_t *cli,
     cli->unit = unit;
     cli->fc = fc;
     cli->expect_count = count;
+    cli->addr = addr;
+    cli->req_count = count;
     {
         w5500_result_t rc = mb_client_begin(cli, now_ms);
         if (rc != W5500_OK) {
             return rc;
         }
     }
-    (void)mbap_write(cli->req, cli->txid, 6u, unit);
-    cli->req[7] = fc;
-    put16(cli->req + 8, addr);
-    put16(cli->req + 10, count);
-    cli->req_len = 12u;
+    (void)mb_client_build(cli);
     return W5500_OK;
 }
 
@@ -727,17 +771,16 @@ w5500_result_t w5500_modbus_client_write_single(w5500_modbus_client_t *cli,
     cli->unit = unit;
     cli->fc = W5500_MB_FC_WRITE_SINGLE;
     cli->expect_count = 0u;
+    cli->addr = addr;
+    cli->req_count = 0u;
+    cli->result[0] = value;
     {
         w5500_result_t rc = mb_client_begin(cli, now_ms);
         if (rc != W5500_OK) {
             return rc;
         }
     }
-    (void)mbap_write(cli->req, cli->txid, 6u, unit);
-    cli->req[7] = W5500_MB_FC_WRITE_SINGLE;
-    put16(cli->req + 8, addr);
-    put16(cli->req + 10, value);
-    cli->req_len = 12u;
+    (void)mb_client_build(cli);
     return W5500_OK;
 }
 
@@ -760,21 +803,18 @@ w5500_result_t w5500_modbus_client_write_multiple(
     cli->unit = unit;
     cli->fc = W5500_MB_FC_WRITE_MULTIPLE;
     cli->expect_count = 0u;
+    cli->addr = addr;
+    cli->req_count = count;
+    for (i = 0u; i < count; i++) {
+        cli->result[i] = values[i];
+    }
     {
         w5500_result_t rc = mb_client_begin(cli, now_ms);
         if (rc != W5500_OK) {
             return rc;
         }
     }
-    (void)mbap_write(cli->req, cli->txid, (uint16_t)(7u + 2u * count), unit);
-    cli->req[7] = W5500_MB_FC_WRITE_MULTIPLE;
-    put16(cli->req + 8, addr);
-    put16(cli->req + 10, count);
-    cli->req[12] = (uint8_t)(2u * count);
-    for (i = 0; i < count; i++) {
-        put16(cli->req + 13u + 2u * i, values[i]);
-    }
-    cli->req_len = (uint16_t)(13u + 2u * count);
+    (void)mb_client_build(cli);
     return W5500_OK;
 }
 
@@ -798,7 +838,7 @@ w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
 
     if (cli->state == MB_CLIENT_SEND) {
         uint16_t sent = 0u;
-        w5500_result_t rc = w5500_socket_send(cli->sock, cli->req, cli->req_len,
+        w5500_result_t rc = w5500_socket_send(cli->sock, cli->pkt, cli->req_len,
                                               &sent);
         if (rc == W5500_ERR_BUSY) {
             return W5500_OK; /* SEND_DONE will let us retry */
@@ -815,14 +855,14 @@ w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
     /* MB_CLIENT_AWAIT: collect the reply. */
     for (;;) {
         uint16_t n = 0u;
-        uint16_t room = (uint16_t)(sizeof(cli->rx) - cli->rx_len);
+        uint16_t room = (uint16_t)(sizeof(cli->pkt) - cli->rx_len);
         w5500_result_t rc;
 
         if (room == 0u) {
             mb_client_finish(cli, W5500_ERR_STATE, 0u);
             return W5500_OK;
         }
-        rc = w5500_socket_recv(cli->sock, cli->rx + cli->rx_len, room, &n);
+        rc = w5500_socket_recv(cli->sock, cli->pkt + cli->rx_len, room, &n);
         if (rc != W5500_OK) {
             mb_client_finish(cli, W5500_ERR_STATE, 0u);
             return W5500_OK;
@@ -834,16 +874,16 @@ w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
     }
 
     if (cli->rx_len >= 8u) {
-        uint16_t mbap_len = get16(cli->rx + 4);
+        uint16_t mbap_len = get16(cli->pkt + 4);
         uint16_t total = (uint16_t)(6u + mbap_len);
         w5500_mb_adu_t a;
 
-        if (mbap_len < 2u || mbap_len > 254u || total > sizeof(cli->rx)) {
+        if (mbap_len < 2u || mbap_len > 254u || total > sizeof(cli->pkt)) {
             mb_client_finish(cli, W5500_ERR_STATE, 0u);
             return W5500_OK;
         }
         if (cli->rx_len >= total &&
-            w5500_mb_parse_response(cli->rx, total, cli->txid, &a) == 0) {
+            w5500_mb_parse_response(cli->pkt, total, cli->txid, &a) == 0) {
             if ((a.fc & 0x80u) != 0u || a.fc != cli->fc) {
                 mb_client_finish(cli, W5500_ERR_STATE, 0u); /* exception */
                 return W5500_OK;
@@ -876,8 +916,13 @@ w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
     if ((int32_t)(now_ms - cli->t_last) >= (int32_t)MB_CLIENT_TIMEOUT_MS) {
         if (cli->resent == 0u) {
             uint16_t sent = 0u;
-            w5500_result_t rc = w5500_socket_send(cli->sock, cli->req,
-                                                  cli->req_len, &sent);
+            w5500_result_t rc;
+
+            /* Reply bytes may have overwritten the shared buffer; drop any
+               partial reply and rebuild the request before resending. */
+            cli->rx_len = 0u;
+            (void)mb_client_build(cli);
+            rc = w5500_socket_send(cli->sock, cli->pkt, cli->req_len, &sent);
             if (rc == W5500_ERR_BUSY) {
                 return W5500_OK; /* try again on the next tick */
             }
