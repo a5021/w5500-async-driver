@@ -33,8 +33,9 @@ struct w5500_sntp {
     w5500_sntp_cb_t cb;
     void           *user;
 
-    uint8_t         rx[W5500_SNTP_PKT_LEN];
-    uint8_t         tx[W5500_SNTP_PKT_LEN];
+    /* One buffer: the fixed request is rebuilt before every send, so the
+       reply can reuse the same bytes. */
+    uint8_t         pkt[W5500_SNTP_PKT_LEN];
 };
 
 int w5500_sntp_parse_response(const uint8_t *pkt, uint16_t len,
@@ -88,9 +89,10 @@ static w5500_result_t sntp_transmit(struct w5500_sntp *s)
     uint16_t sent = 0u;
     w5500_result_t rc;
 
-    s->tx[0] = SNTP_LI_VN_MODE;
-    rc = w5500_socket_sendto(s->sock, s->server, SNTP_SERVER_PORT, s->tx,
-                             (uint16_t)sizeof(s->tx), &sent);
+    memset(s->pkt, 0, sizeof(s->pkt));
+    s->pkt[0] = SNTP_LI_VN_MODE;
+    rc = w5500_socket_sendto(s->sock, s->server, SNTP_SERVER_PORT, s->pkt,
+                             (uint16_t)sizeof(s->pkt), &sent);
     if (rc == W5500_ERR_BUSY) {
         return W5500_OK; /* retried from poll() on the next tick */
     }
@@ -157,7 +159,6 @@ w5500_result_t w5500_sntp_start(w5500_sntp_t *sntp, uint32_t now_ms)
             return rc;
         }
     }
-    memset(sntp->tx, 0, sizeof(sntp->tx));
     sntp->state = SNTP_STATE_WAITING;
     sntp->attempts = 1u;
     sntp->t_last = now_ms;
@@ -178,8 +179,8 @@ w5500_result_t w5500_sntp_poll(w5500_sntp_t *sntp, uint32_t now_ms)
     while (packets < 4u) {
         uint16_t n = 0u;
         uint32_t unix_time = 0u;
-        w5500_result_t rc = w5500_socket_recv(sntp->sock, sntp->rx,
-                                              (uint16_t)sizeof(sntp->rx), &n);
+        w5500_result_t rc = w5500_socket_recv(sntp->sock, sntp->pkt,
+                                              (uint16_t)sizeof(sntp->pkt), &n);
 
         if (rc != W5500_OK) {
             return rc;
@@ -187,7 +188,7 @@ w5500_result_t w5500_sntp_poll(w5500_sntp_t *sntp, uint32_t now_ms)
         if (n == 0u) {
             break;
         }
-        if (w5500_sntp_parse_response(sntp->rx, n, &unix_time) == 0) {
+        if (w5500_sntp_parse_response(sntp->pkt, n, &unix_time) == 0) {
             sntp_finish(sntp, unix_time, W5500_OK);
             return W5500_OK;
         }
