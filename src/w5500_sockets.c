@@ -928,6 +928,7 @@ w5500_result_t w5500_poll(w5500_handle_t handle)
     uint8_t i;
     uint8_t ir = 0u;
     uint8_t sir = 0u;
+    uint8_t irq[3];
     uint8_t phy = 0u;
     uint8_t link_changed = 0u;
     w5500_result_t rc = W5500_OK;
@@ -937,12 +938,10 @@ w5500_result_t w5500_poll(w5500_handle_t handle)
     }
 
     w5500_lock(handle);
-    if (w5500_read8(handle, W5500_REG_SIR, W5500_BSB_COMMON, &sir) !=
-        W5500_OK) {
-        sir = 0u;
-    }
-    if (w5500_read8(handle, W5500_REG_IR, W5500_BSB_COMMON, &ir) != W5500_OK) {
-        ir = 0u;
+    if (w5500_ll_read(handle, W5500_REG_IR, W5500_BSB_COMMON, irq,
+                       sizeof(irq)) == W5500_OK) {
+        ir = irq[0];
+        sir = irq[2];
     }
     for (i = 0; i < W5500_SOCKET_COUNT; i++) {
         if (handle->sockets[i].in_use != 0u) {

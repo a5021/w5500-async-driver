@@ -45,8 +45,8 @@ Four hardware sockets are tracked in a fixed array inside the context.
 
 `w5500_poll()` is the only event pump:
 
-1. It reads the chip-wide `SIR` (one socket summary bit per slot) and the
-   common `IR` under the driver lock.
+1. It reads the contiguous common `IR`/`IMR`/`SIR` registers in one burst
+   under the driver lock.
 2. Only sockets with their SIR bit set have `Sn_IR` read. TCP sockets without
    a pending bit fall back to a single `Sn_SR` read so passive closes are still
    noticed; UDP sockets skip it entirely (UDP has no passive close).

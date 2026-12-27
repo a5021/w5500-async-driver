@@ -926,8 +926,8 @@ static void test_poll_read_budget(void)
              W5500_OK);
     g_mock.bus_reads = 0u;
     CHECK_EQ(w5500_poll(h), W5500_OK);
-    /* SIR + IR + PHYCFGR; UDP has no passive close, so no Sn_SR read. */
-    CHECK_EQ(g_mock.bus_reads, 3u);
+    /* IR/IMR/SIR burst + PHYCFGR; UDP has no passive close, so no Sn_SR read. */
+    CHECK_EQ(g_mock.bus_reads, 4u);
     CHECK_EQ(w5500_socket_close(u), W5500_OK);
 
     CHECK_EQ(w5500_socket_open(h, W5500_PROTO_TCP, 5000u, evt_cb, NULL, &t),
@@ -935,7 +935,7 @@ static void test_poll_read_budget(void)
     g_mock.bus_reads = 0u;
     CHECK_EQ(w5500_poll(h), W5500_OK);
     /* One extra read: Sn_SR for the passive-close fallback. */
-    CHECK_EQ(g_mock.bus_reads, 4u);
+    CHECK_EQ(g_mock.bus_reads, 5u);
     CHECK_EQ(w5500_socket_close(t), W5500_OK);
     w5500_deinit(h);
 }

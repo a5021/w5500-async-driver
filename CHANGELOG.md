@@ -34,6 +34,8 @@ versioning: [Semantic Versioning](https://semver.org/).
   - Modbus client uses one packet buffer for request and reply; a resend
     rebuilds the request and discards any partial reply:
     `w5500_modbus_client_size()` 832 -> 576 B on 64-bit.
+  - `w5500_poll()` reads common `IR`/`IMR`/`SIR` in one burst, saving one SPI
+    transaction per poll.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
     `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
     (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,

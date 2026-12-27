@@ -93,10 +93,10 @@ int main(void)
     CHECK_EQ(w5500_socket_rx_available(s, &n), W5500_OK);
     CHECK_EQ(st.spi_transfers - before, READ16_TXN);
 
-    /* Idle w5500_poll(): at least SIR + IR (+Sn_IR/PHYCFGR). */
+    /* Idle w5500_poll(): one IR/IMR/SIR burst, Sn_SR, and PHYCFGR. */
     before = st.spi_transfers;
     CHECK_EQ(w5500_poll(h), W5500_OK);
-    CHECK(st.spi_transfers > before);
+    CHECK_EQ(st.spi_transfers - before, 3u);
 
     /* close() still works and balances the lock. */
     rc = w5500_socket_close(s);
