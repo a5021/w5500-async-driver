@@ -759,6 +759,9 @@ typedef struct {
 #ifndef W5500_POLL_MAX_EVENTS
 #define W5500_POLL_MAX_EVENTS (W5500_SOCKET_COUNT * 4u)
 #endif
+#if W5500_POLL_MAX_EVENTS < 1 || W5500_POLL_MAX_EVENTS > 255
+#error "W5500_POLL_MAX_EVENTS must be 1..255 (event count is uint8_t)"
+#endif
 
 static void w5500_poll_push(w5500_evt_t *events, uint8_t *count,
                             w5500_socket_t sock, w5500_event_t event,

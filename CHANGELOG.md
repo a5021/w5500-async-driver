@@ -40,6 +40,7 @@ versioning: [Semantic Versioning](https://semver.org/).
     `w5500_dns_size()` is 1520 B with cache or 832 B with
     `W5500_DNS_NO_CACHE` on 64-bit. Cache deadlines now handle uint32_t clock
     wrap; cached durations cap below half the clock range.
+  - `W5500_POLL_MAX_EVENTS` must be 1..255; other values fail at compile time.
   - DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
     656 B in the `-Os` stack-usage report.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument

@@ -51,7 +51,7 @@ Four hardware sockets are tracked in a fixed array inside the context.
    a pending bit fall back to a single `Sn_SR` read so passive closes are still
    noticed; UDP sockets skip it entirely (UDP has no passive close).
 3. Events are queued into a fixed array (`W5500_POLL_MAX_EVENTS`, default
-   16, four per socket; compile-time override). Events beyond the cap are
+   16, four per socket; compile-time override, 1..255). Events beyond the cap are
    dropped - a slot can produce at most four per call, so this only matters
    for abnormal chip behaviour.
 4. The lock is released and the callbacks run in the poll caller's context.
