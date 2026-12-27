@@ -238,7 +238,6 @@ int w5500_dns_parse_response_ex(const uint8_t *pkt, uint16_t len, uint16_t qid,
 {
     char     want[DNS_NAME_MAX];
     char     owner[DNS_NAME_MAX];
-    char     target[DNS_NAME_MAX];
     uint16_t flags;
     uint16_t qdcount;
     uint16_t ancount;
@@ -310,12 +309,10 @@ int w5500_dns_parse_response_ex(const uint8_t *pkt, uint16_t len, uint16_t qid,
         }
         if (rtype == 5u) { /* CNAME */
             if (wanted == NULL || dns_name_eq(owner, want)) {
-                if (dns_decode_name(pkt, len, rdata, target, sizeof(target),
-                                    &end) != 0 ||
-                    strlen(target) >= sizeof(want)) {
+                if (dns_decode_name(pkt, len, rdata, want, sizeof(want),
+                                    &end) != 0) {
                     return -1;
                 }
-                strcpy(want, target);
             }
         } else if (rtype == 1u && rdlen == 4u) { /* A */
             if (wanted == NULL || dns_name_eq(owner, want)) {

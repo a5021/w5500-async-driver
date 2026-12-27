@@ -39,6 +39,8 @@ versioning: [Semantic Versioning](https://semver.org/).
   - DNS cache retains all A records and per-record TTLs for multi-answer hits;
     `w5500_dns_size()` is 1520 B with cache or 832 B with
     `W5500_DNS_NO_CACHE` on 64-bit.
+  - DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
+    656 B in the `-Os` stack-usage report.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
     `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
     (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,
@@ -54,7 +56,7 @@ versioning: [Semantic Versioning](https://semver.org/).
   use the knob's expected SPI count.
 - `tests/test_perf.c` (host): locks current SPI-transaction baselines
   (`w5500_check`=3, `w5500_socket_tx_free`=2, `w5500_socket_rx_available`=2,
-  idle `w5500_poll` > 0) via `w5500_stats_t`, no hardware.
+  idle TCP `w5500_poll`=3) via `w5500_stats_t`, no hardware.
 - CMake build (`CMakeLists.txt`) with CTest registration for the eight unit
   tests and two host demos, `W5500_MINIMAL` and host-target options, plus a
   CMake job in CI.
