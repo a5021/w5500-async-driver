@@ -239,6 +239,7 @@ emulator (no hardware required):
 make test      # eight unit-test binaries (-Wall -Wextra -std=c99 -Werror)
 make examples  # run the emulator demos, syntax-check the firmware examples
 make lib       # build/libw5500.a
+make configs   # unit tests under each compile-time knob set (W5500_NO_STATS, ...)
 make fuzz-all  # 17 fuzz harnesses (Clang + libFuzzer + ASan/UBSan)
 ```
 

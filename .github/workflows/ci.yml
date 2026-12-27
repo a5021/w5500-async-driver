@@ -69,6 +69,14 @@ jobs:
           cmake --build build-cmake --parallel 2
           ctest --test-dir build-cmake --output-on-failure
 
+  configs:
+    # Every compile-time knob must build and pass the suite it does not change.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Unit tests under each knob set, core-only library
+        run: make configs
+
   fuzz:
     runs-on: ubuntu-latest
     steps:

@@ -29,6 +29,11 @@ versioning: [Semantic Versioning](https://semver.org/).
     `-fdata-sections`, `W5500_MINIMAL`, `ar`, `size`);
     hints `-Wl,--gc-sections`, `-Os`, `-flto`. Also prints per-module
     `size` of the full build and the top 12 stack users (`-fstack-usage`).
+- `make configs` and a CI `configs` job: the unit-test suite under
+  `W5500_NO_STATS`, `W5500_DNS_NO_CACHE`, `W5500_READ16_STABLE_SINGLE` and all
+  three together (with `W5500_MQTT_PKT_MAX=256`), plus a core-only
+  `W5500_MINIMAL=1` library build. Tests that a knob changes are skipped or
+  use the knob's expected SPI count.
 - `tests/test_perf.c` (host): locks current SPI-transaction baselines
   (`w5500_check`=3, `w5500_socket_tx_free`=2, `w5500_socket_rx_available`=2,
   idle `w5500_poll` > 0) via `w5500_stats_t`, no hardware.

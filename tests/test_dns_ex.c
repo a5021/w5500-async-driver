@@ -124,6 +124,7 @@ static uint16_t build_cname_reply(uint8_t *b, uint16_t qid, uint32_t ttl)
     return off;
 }
 
+#ifndef W5500_DNS_NO_CACHE /* cache-only helper */
 static uint16_t build_a_reply(uint8_t *b, uint16_t qid, const char *name,
                               const uint8_t ip[4], uint32_t ttl)
 {
@@ -168,6 +169,8 @@ static uint16_t build_a_reply(uint8_t *b, uint16_t qid, const char *name,
     off = (uint16_t)(off + 4u);
     return off;
 }
+
+#endif /* W5500_DNS_NO_CACHE */
 
 static void test_codec(void)
 {
@@ -230,12 +233,14 @@ static w5500_handle_t fixture_open(void)
     return h;
 }
 
+#ifndef W5500_DNS_NO_CACHE /* cache-only helper */
 static uint16_t sent_qid(void)
 {
     return (uint16_t)(((uint16_t)g_mock.last_sent[0][0] << 8) |
                       g_mock.last_sent[0][1]);
 }
 
+/* DNS answer cache tests */
 static void test_cache_and_multi(void)
 {
     static uint8_t mem[4096];
@@ -391,6 +396,8 @@ static void test_cache_subsecond_ttl(void)
     CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
 }
 
+#endif /* W5500_DNS_NO_CACHE */
+
 static void test_init_validation(void)
 {
     static uint8_t mem[4096];
@@ -410,9 +417,11 @@ static void test_init_validation(void)
 int main(void)
 {
     test_codec();
+#ifndef W5500_DNS_NO_CACHE
     test_cache_and_multi();
     test_cache_long_name();
     test_cache_subsecond_ttl();
+#endif
     test_init_validation();
     if (g_failures == 0) {
         printf("OK: all dns_ex tests passed\n");

@@ -968,6 +968,7 @@ static void test_timeout_discards_data(void)
 
 /* ------------------------------------------------------------------ */
 
+#ifndef W5500_READ16_STABLE_SINGLE /* single read never sees the glitch */
 static void test_unstable_counter_timeout(void)
 {
     w5500_handle_t h = fixture_open();
@@ -986,6 +987,8 @@ static void test_unstable_counter_timeout(void)
     CHECK_EQ(w5500_socket_close(s), W5500_OK);
     w5500_deinit(h);
 }
+
+#endif /* W5500_READ16_STABLE_SINGLE */
 
 static void test_udp_header_errors(void)
 {
@@ -1053,7 +1056,9 @@ int main(void)
     test_udp_partial_read();
     test_half_close_keeps_data();
     test_timeout_discards_data();
+#ifndef W5500_READ16_STABLE_SINGLE
     test_unstable_counter_timeout();
+#endif
     test_udp_header_errors();
     test_send_done_recovery();
     test_poll_read_budget();

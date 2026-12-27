@@ -142,6 +142,19 @@ examples: $(EXAMPLE_HOST_BINS)
 clean:
 	rm -rf $(BUILD)
 
+# Knob builds: the unit-test suite under each compile-time knob set, then the
+# core-only library. CFLAGS changes do not rebuild objects, so clean first.
+BASE_CFLAGS := -Wall -Wextra -std=c99 -Werror -g
+configs:
+	@for k in "" "-DW5500_NO_STATS" "-DW5500_DNS_NO_CACHE" \
+	    "-DW5500_READ16_STABLE_SINGLE" \
+	    "-DW5500_NO_STATS -DW5500_DNS_NO_CACHE -DW5500_READ16_STABLE_SINGLE -DW5500_MQTT_PKT_MAX=256"; do \
+	    echo "== config: $$k"; \
+	    $(MAKE) clean && $(MAKE) CFLAGS="$(BASE_CFLAGS) $$k" test || exit 1; \
+	done
+	@echo "== config: W5500_MINIMAL (core only)"
+	$(MAKE) clean && $(MAKE) W5500_MINIMAL=1 lib
+
 # Size-oriented core build (no protocols, no heap) + size report.
 size:
 	@mkdir -p $(BUILD)

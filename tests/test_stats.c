@@ -152,6 +152,10 @@ static void test_timeout_and_link(void)
 
 int main(void)
 {
+#ifdef W5500_NO_STATS
+    printf("OK: stats tests skipped (W5500_NO_STATS)\n");
+    return 0;
+#endif
     test_attach_and_spi();
     test_socket_counters();
     test_timeout_and_link();

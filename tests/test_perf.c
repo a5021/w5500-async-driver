@@ -16,6 +16,13 @@ static W5500_CONTEXT_STORAGE(w5500_noheap_ctx);
 
 static int g_failures;
 
+/* One 16-bit counter read is 1 SPI transaction with the single-read knob. */
+#ifdef W5500_READ16_STABLE_SINGLE
+#define READ16_TXN 1u
+#else
+#define READ16_TXN 2u
+#endif
+
 #define CHECK(cond)                                                          \
     do {                                                                     \
         if (!(cond)) {                                                       \
@@ -48,6 +55,10 @@ int main(void)
     w5500_plat_if_t plat;
     w5500_handle_t h = NULL;
     w5500_socket_t s = NULL;
+#ifdef W5500_NO_STATS
+    printf("OK: perf baseline skipped (W5500_NO_STATS)\n");
+    return 0;
+#endif
     w5500_stats_t st;
     w5500_result_t rc;
     uint16_t n = 0u;
@@ -75,12 +86,12 @@ int main(void)
        w5500_read16_consistent double-samples => 2 SPI transactions. */
     before = st.spi_transfers;
     CHECK_EQ(w5500_socket_tx_free(s, &n), W5500_OK);
-    CHECK_EQ(st.spi_transfers - before, 2u);
+    CHECK_EQ(st.spi_transfers - before, READ16_TXN);
 
     /* w5500_socket_rx_available(): one 16-bit Sn_RX_RSR read; stable => 2. */
     before = st.spi_transfers;
     CHECK_EQ(w5500_socket_rx_available(s, &n), W5500_OK);
-    CHECK_EQ(st.spi_transfers - before, 2u);
+    CHECK_EQ(st.spi_transfers - before, READ16_TXN);
 
     /* Idle w5500_poll(): at least SIR + IR (+Sn_IR/PHYCFGR). */
     before = st.spi_transfers;
