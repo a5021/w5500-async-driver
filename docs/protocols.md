@@ -95,7 +95,9 @@ own schedule.
 - The answer cache is off by default. `w5500_dns_set_cache(r, 1)` enables four
   TTL-bound entries; a cache hit is reported from the next `poll()` after
   `start()`, with no packet on the wire. `w5500_dns_cache_clear()` and a
-  server change drop all entries. Entries with TTL 0 are not stored.
+  server change drop all entries. Each entry preserves all returned A records
+  and their individual TTLs; expired addresses are omitted. Entries with TTL
+  0 are not stored.
 - Retries: every 2 s, three transmissions; `ERR_TIMEOUT` afterwards.
 - Starting a new query cancels the previous one silently (no callback).
 

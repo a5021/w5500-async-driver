@@ -36,6 +36,9 @@ versioning: [Semantic Versioning](https://semver.org/).
     `w5500_modbus_client_size()` 832 -> 576 B on 64-bit.
   - `w5500_poll()` reads common `IR`/`IMR`/`SIR` in one burst, saving one SPI
     transaction per poll.
+  - DNS cache retains all A records and per-record TTLs for multi-answer hits;
+    `w5500_dns_size()` is 1520 B with cache or 832 B with
+    `W5500_DNS_NO_CACHE` on 64-bit.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
     `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
     (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,

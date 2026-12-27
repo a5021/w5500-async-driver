@@ -40,6 +40,7 @@ static uint8_t g_count;
 static uint32_t g_ttl;
 static w5500_result_t g_status;
 static uint8_t g_ips[W5500_DNS_MAX_ADDRS][4];
+static uint32_t g_ttls[W5500_DNS_MAX_ADDRS];
 
 static void multi_cb(w5500_dns_t *dns, const w5500_dns_addr_t *addrs,
                      uint8_t count, w5500_result_t status, void *arg)
@@ -54,6 +55,7 @@ static void multi_cb(w5500_dns_t *dns, const w5500_dns_addr_t *addrs,
     g_ttl = (count > 0u) ? addrs[0].ttl_s : 0u;
     for (i = 0u; i < count && i < W5500_DNS_MAX_ADDRS; i++) {
         memcpy(g_ips[i], addrs[i].ip, 4u);
+        g_ttls[i] = addrs[i].ttl_s;
     }
 }
 
@@ -118,7 +120,7 @@ static uint16_t build_cname_reply(uint8_t *b, uint16_t qid, uint32_t ttl)
     off = put_name(b, off, "www.example.com");
     b[off++] = 0u; b[off++] = 1u;
     b[off++] = 0u; b[off++] = 1u;
-    put32(b + off, ttl); off = (uint16_t)(off + 4u);
+    put32(b + off, ttl / 2u); off = (uint16_t)(off + 4u);
     b[off++] = 0u; b[off++] = 4u;
     memcpy(b + off, IP2, 4u); off = (uint16_t)(off + 4u);
     return off;
@@ -188,6 +190,7 @@ static void test_codec(void)
     CHECK_EQ(memcmp(addrs[0].ip, IP1, 4), 0);
     CHECK_EQ(memcmp(addrs[1].ip, IP2, 4), 0);
     CHECK_EQ(addrs[0].ttl_s, 60u);
+    CHECK_EQ(addrs[1].ttl_s, 30u);
 
     /* An unrelated name gets no records. */
     count = 0xFFu;
@@ -273,8 +276,20 @@ static void test_cache_and_multi(void)
     CHECK_EQ(w5500_dns_start(d, "ALIAS.EXAMPLE.COM", 1000u), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, 1000u), W5500_OK);
     CHECK_EQ(g_calls, 2u);
+    CHECK_EQ(g_count, 2u);
+    CHECK_EQ(memcmp(g_ips[0], IP1, 4), 0);
+    CHECK_EQ(memcmp(g_ips[1], IP2, 4), 0);
+    CHECK_EQ(g_ttls[0], 59u);
+    CHECK_EQ(g_ttls[1], 29u);
+    CHECK_EQ(sent_qid(), qid);
+
+    /* Once the shorter TTL expires, keep only the still-valid A record. */
+    CHECK_EQ(w5500_dns_start(d, "alias.example.com", 31000u), W5500_OK);
+    CHECK_EQ(w5500_dns_poll(d, 31000u), W5500_OK);
+    CHECK_EQ(g_calls, 3u);
     CHECK_EQ(g_count, 1u);
     CHECK_EQ(memcmp(g_ips[0], IP1, 4), 0);
+    CHECK_EQ(g_ttls[0], 29u);
     CHECK_EQ(sent_qid(), qid);
 
     /* After expiry, a fresh query goes on the wire. */
@@ -282,7 +297,7 @@ static void test_cache_and_multi(void)
     CHECK_EQ(w5500_dns_start(d, "alias.example.com", 62000u), W5500_OK);
     CHECK(sent_qid() != qid);
     CHECK_EQ(w5500_dns_poll(d, 62000u), W5500_OK);
-    CHECK_EQ(g_calls, 2u); /* no callback until the new query resolves */
+    CHECK_EQ(g_calls, 3u); /* no callback until the new query resolves */
 
     /* Explicit clear also forces a fresh query. */
     qid = sent_qid();

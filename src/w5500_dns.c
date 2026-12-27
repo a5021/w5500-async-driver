@@ -30,8 +30,9 @@
 #ifndef W5500_DNS_NO_CACHE
 typedef struct {
     char     name[DNS_CACHE_NAME_LEN];
-    uint8_t  ip[4];
-    uint32_t expire; /* absolute ms, saturated at 0x7FFFFFFF */
+    uint8_t  ip[W5500_DNS_MAX_ADDRS][4];
+    uint32_t expire[W5500_DNS_MAX_ADDRS];
+    uint8_t  count;
     uint8_t  used;
 } dns_cache_entry_t;
 #endif
@@ -52,7 +53,8 @@ struct w5500_dns {
     uint8_t         cache_on;
     uint8_t         from_cache;
     uint8_t         cache_slot;
-    w5500_dns_addr_t cache_hit;
+    uint8_t         cache_hit_count;
+    w5500_dns_addr_t cache_hit[W5500_DNS_MAX_ADDRS];
 #endif
 
     w5500_dns_cb_t       cb;
@@ -421,26 +423,42 @@ static uint32_t dns_expire(uint32_t now, uint32_t ttl_s)
     return (uint32_t)end;
 }
 
-static void dns_cache_put(struct w5500_dns *d, const w5500_dns_addr_t *addr,
+static void dns_cache_put(struct w5500_dns *d,
+                          const w5500_dns_addr_t *addrs, uint8_t count,
                           uint32_t now)
 {
     dns_cache_entry_t *e;
     size_t n = strlen(d->name);
+    uint8_t i;
 
-    if (n == 0u || n >= sizeof(e->name) || addr->ttl_s == 0u) {
+    if (n == 0u || n >= sizeof(e->name)) {
+        return;
+    }
+    for (i = 0u; i < count; i++) {
+        if (addrs[i].ttl_s != 0u) {
+            break;
+        }
+    }
+    if (i == count) {
         return;
     }
     e = &d->cache[d->cache_slot];
     d->cache_slot = (uint8_t)((d->cache_slot + 1u) % DNS_CACHE_SLOTS);
     memset(e, 0, sizeof(*e));
     strcpy(e->name, d->name);
-    memcpy(e->ip, addr->ip, 4u);
-    e->expire = dns_expire(now, addr->ttl_s);
+    for (i = 0u; i < count; i++) {
+        if (addrs[i].ttl_s == 0u) {
+            continue;
+        }
+        memcpy(e->ip[e->count], addrs[i].ip, 4u);
+        e->expire[e->count] = dns_expire(now, addrs[i].ttl_s);
+        e->count++;
+    }
     e->used = 1u;
 }
 
 static int dns_cache_get(struct w5500_dns *d, uint32_t now,
-                         w5500_dns_addr_t *out)
+                         w5500_dns_addr_t *out, uint8_t *count)
 {
     uint8_t i;
 
@@ -452,18 +470,23 @@ static int dns_cache_get(struct w5500_dns *d, uint32_t now,
         if (!e->used || !dns_name_eq(e->name, d->name)) {
             continue;
         }
-        if ((int32_t)(e->expire - now) <= 0) {
-            e->used = 0u;
-            continue;
+        *count = 0u;
+        {
+            uint8_t j;
+            for (j = 0u; j < e->count; j++) {
+                uint32_t remaining = e->expire[j] - now;
+                if ((int32_t)remaining <= 0 || remaining < 1000u) {
+                    continue; /* never report ttl_s == 0 */
+                }
+                memcpy(out[*count].ip, e->ip[j], 4u);
+                out[*count].ttl_s = remaining / 1000u;
+                (*count)++;
+            }
         }
-        if ((e->expire - now) < 1000u) {
-            /* Less than a second left: never report ttl_s == 0. */
-            e->used = 0u;
-            continue;
+        if (*count != 0u) {
+            return 1;
         }
-        memcpy(out->ip, e->ip, 4u);
-        out->ttl_s = (uint32_t)((e->expire - now) / 1000u);
-        return 1;
+        e->used = 0u;
     }
     return 0;
 }
@@ -605,10 +628,8 @@ w5500_result_t w5500_dns_start(w5500_dns_t *dns, const char *name,
 
 #ifndef W5500_DNS_NO_CACHE
     if (dns->cache_on) {
-        w5500_dns_addr_t cached;
-
-        if (dns_cache_get(dns, now_ms, &cached)) {
-            dns->cache_hit = cached;
+        if (dns_cache_get(dns, now_ms, dns->cache_hit,
+                          &dns->cache_hit_count)) {
             dns->from_cache = 1u;
             dns->state = DNS_STATE_WAITING;
             return W5500_OK;
@@ -652,7 +673,7 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
     }
 #ifndef W5500_DNS_NO_CACHE
     if (dns->from_cache) {
-        dns_finish(dns, &dns->cache_hit, 1u, W5500_OK);
+        dns_finish(dns, dns->cache_hit, dns->cache_hit_count, W5500_OK);
         return W5500_OK;
     }
 #endif
@@ -686,7 +707,7 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
                                                 &count) == 0 && count > 0u) {
 #ifndef W5500_DNS_NO_CACHE
                     if (dns->cache_on) {
-                        dns_cache_put(dns, &addrs[0], now_ms);
+                        dns_cache_put(dns, addrs, count, now_ms);
                     }
 #endif
                     dns_finish(dns, addrs, count, W5500_OK);
