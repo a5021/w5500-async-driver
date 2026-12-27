@@ -159,9 +159,11 @@ w5500_result_t w5500_socket_open_ex(w5500_handle_t handle,
     }
 
     *out_sock = slot;
+#ifndef W5500_NO_STATS
     if (handle->stats != NULL) {
         handle->stats->socket_opens++;
     }
+#endif
     w5500_unlock(handle);
     return W5500_OK;
 }
@@ -196,6 +198,7 @@ w5500_result_t w5500_socket_close(w5500_socket_t sock)
     /* Always release the slot: a close that could not be confirmed still
        leaves the socket unusable from the driver's point of view. */
     w5500_sock_release(sock);
+#ifndef W5500_NO_STATS
     if (h->stats != NULL) {
         if (rc == W5500_OK) {
             h->stats->socket_closes++;
@@ -203,6 +206,7 @@ w5500_result_t w5500_socket_close(w5500_socket_t sock)
             h->stats->timeouts++;
         }
     }
+#endif
     w5500_unlock(h);
     return rc;
 }
@@ -364,12 +368,14 @@ static w5500_result_t w5500_sock_tx_common(w5500_socket_t sock,
     if (rc == W5500_OK) {
         sock->send_pending = 1u; /* one SEND in flight per socket */
         *sent = chunk;
+#ifndef W5500_NO_STATS
         if (h->stats != NULL) {
             h->stats->bytes_sent += chunk;
             if (sock->proto == W5500_Sn_MR_UDP) {
                 h->stats->datagrams_sent++;
             }
         }
+#endif
     }
     return rc;
 }
@@ -521,9 +527,11 @@ w5500_result_t w5500_socket_recvfrom(w5500_socket_t sock,
             if (rc == W5500_OK) {
                 rc = w5500_sn_exec_cmd(h, sock->id, W5500_Sn_CR_RECV);
             }
+#ifndef W5500_NO_STATS
             if (h->stats != NULL) {
                 h->stats->datagrams_received++;
             }
+#endif
             w5500_unlock(h);
             return rc;
         }
@@ -575,12 +583,14 @@ w5500_result_t w5500_socket_recvfrom(w5500_socket_t sock,
     }
     if (rc == W5500_OK) {
         *recvd = chunk;
+#ifndef W5500_NO_STATS
         if (h->stats != NULL) {
             h->stats->bytes_received += chunk;
             if (is_udp && sock->udp_remaining == 0u) {
                 h->stats->datagrams_received++;
             }
         }
+#endif
     }
     w5500_unlock(h);
     return rc;
@@ -951,9 +961,11 @@ w5500_result_t w5500_poll(w5500_handle_t handle)
             handle->link_snapshot = phy; /* baseline only, no event */
         } else if (phy != handle->link_snapshot) {
             handle->link_snapshot = phy;
+#ifndef W5500_NO_STATS
             if (handle->stats != NULL) {
                 handle->stats->link_changes++;
             }
+#endif
             link_changed = 1u;
             link.up = (uint8_t)((phy & W5500_PHYCFGR_LNK_ON) != 0u);
             link.speed_100 = (uint8_t)((phy & W5500_PHYCFGR_SPD_100) != 0u);

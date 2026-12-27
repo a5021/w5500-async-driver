@@ -17,19 +17,23 @@
 #define DNS_LOCAL_PORT     53535u
 #define DNS_RETRY_MS       2000u
 #define DNS_MAX_ATTEMPTS   3u
+#ifndef W5500_DNS_NO_CACHE
 #define DNS_CACHE_NAME_LEN 128u
 #define DNS_CACHE_SLOTS    4u
+#endif
 #define DNS_NAME_MAX       254u
 
 #define DNS_STATE_OFF      0u
 #define DNS_STATE_WAITING  1u
 
+#ifndef W5500_DNS_NO_CACHE
 typedef struct {
     char     name[DNS_CACHE_NAME_LEN];
     uint8_t  ip[4];
     uint32_t expire; /* absolute ms, saturated at 0x7FFFFFFF */
     uint8_t  used;
 } dns_cache_entry_t;
+#endif
 
 struct w5500_dns {
     w5500_handle_t  chip;
@@ -43,16 +47,20 @@ struct w5500_dns {
     uint32_t        t_last;
     uint8_t         state;
     uint8_t         attempts;
+#ifndef W5500_DNS_NO_CACHE
     uint8_t         cache_on;
     uint8_t         from_cache;
     uint8_t         cache_slot;
     w5500_dns_addr_t cache_hit;
+#endif
 
     w5500_dns_cb_t       cb;
     w5500_dns_multi_cb_t multi_cb;
     void                *user;
 
+#ifndef W5500_DNS_NO_CACHE
     dns_cache_entry_t cache[DNS_CACHE_SLOTS];
+#endif
     uint8_t           rx[DNS_MAX_PKT];
     uint8_t           tx[DNS_MAX_PKT];
 };
@@ -384,7 +392,9 @@ static void dns_finish(struct w5500_dns *d, const w5500_dns_addr_t *addrs,
     static const uint8_t zero[4] = {0u, 0u, 0u, 0u};
 
     d->state = DNS_STATE_OFF;
+#ifndef W5500_DNS_NO_CACHE
     d->from_cache = 0u;
+#endif
     if (d->multi_cb != NULL) {
         d->multi_cb(d, (count > 0u) ? addrs : NULL, count, status, d->user);
     } else if (d->cb != NULL) {
@@ -392,6 +402,7 @@ static void dns_finish(struct w5500_dns *d, const w5500_dns_addr_t *addrs,
     }
 }
 
+#ifndef W5500_DNS_NO_CACHE
 static void dns_cache_clear(struct w5500_dns *d)
 {
     memset(d->cache, 0, sizeof(d->cache));
@@ -454,6 +465,7 @@ static int dns_cache_get(struct w5500_dns *d, uint32_t now,
     }
     return 0;
 }
+#endif /* W5500_DNS_NO_CACHE */
 
 /* ------------------------------------------------------------------ */
 /* Lifecycle / state machine                                           */
@@ -536,6 +548,10 @@ w5500_result_t w5500_dns_init_multi(w5500_dns_t **out_dns,
 
 void w5500_dns_set_cache(w5500_dns_t *dns, uint8_t enable)
 {
+#ifdef W5500_DNS_NO_CACHE
+    (void)dns;
+    (void)enable;
+#else
     if (dns == NULL) {
         return;
     }
@@ -543,13 +559,18 @@ void w5500_dns_set_cache(w5500_dns_t *dns, uint8_t enable)
     if (!dns->cache_on) {
         dns_cache_clear(dns);
     }
+#endif
 }
 
 void w5500_dns_cache_clear(w5500_dns_t *dns)
 {
+#ifndef W5500_DNS_NO_CACHE
     if (dns != NULL) {
         dns_cache_clear(dns);
     }
+#else
+    (void)dns;
+#endif
 }
 
 w5500_result_t w5500_dns_set_server(w5500_dns_t *dns, const uint8_t server[4])
@@ -558,7 +579,9 @@ w5500_result_t w5500_dns_set_server(w5500_dns_t *dns, const uint8_t server[4])
         return W5500_ERR_PARAM;
     }
     memcpy(dns->server, server, 4u);
+#ifndef W5500_DNS_NO_CACHE
     dns_cache_clear(dns);
+#endif
     return W5500_OK;
 }
 
@@ -576,6 +599,7 @@ w5500_result_t w5500_dns_start(w5500_dns_t *dns, const char *name,
     memset(dns->name, 0, sizeof(dns->name));
     strncpy(dns->name, name, sizeof(dns->name) - 1u);
 
+#ifndef W5500_DNS_NO_CACHE
     if (dns->cache_on) {
         w5500_dns_addr_t cached;
 
@@ -586,6 +610,7 @@ w5500_result_t w5500_dns_start(w5500_dns_t *dns, const char *name,
             return W5500_OK;
         }
     }
+#endif
 
     if (dns->sock == NULL) {
         rc = w5500_socket_open(dns->chip, W5500_PROTO_UDP, DNS_LOCAL_PORT,
@@ -621,10 +646,12 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
     if (dns->state != DNS_STATE_WAITING) {
         return W5500_ERR_STATE;
     }
+#ifndef W5500_DNS_NO_CACHE
     if (dns->from_cache) {
         dns_finish(dns, &dns->cache_hit, 1u, W5500_OK);
         return W5500_OK;
     }
+#endif
 
     while (packets < 4u) {
         uint16_t n = 0u;
@@ -653,9 +680,11 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
                                                 dns->name, addrs,
                                                 (uint8_t)W5500_DNS_MAX_ADDRS,
                                                 &count) == 0 && count > 0u) {
+#ifndef W5500_DNS_NO_CACHE
                     if (dns->cache_on) {
                         dns_cache_put(dns, &addrs[0], now_ms);
                     }
+#endif
                     dns_finish(dns, addrs, count, W5500_OK);
                     return W5500_OK;
                 }
@@ -696,5 +725,7 @@ void w5500_dns_stop(w5500_dns_t *dns)
         dns->sock = NULL;
     }
     dns->state = DNS_STATE_OFF;
+#ifndef W5500_DNS_NO_CACHE
     dns->from_cache = 0u;
+#endif
 }

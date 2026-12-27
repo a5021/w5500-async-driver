@@ -12,7 +12,12 @@ versioning: [Semantic Versioning](https://semver.org/).
     registers; measured SPI transactions per call drop from 2 to 1).
   - `W5500_POLL_MAX_EVENTS`: `w5500_poll()` event-buffer capacity override.
   - `W5500_MQTT_PKT_MAX`: MQTT packet buffer size override.
-  - `W5500_NO_STATS`: drop `w5500_stats_t` accounting; `w5500_set_stats` no-op, `w5500_get_stats` NULL.
+  - `W5500_NO_STATS`: compile out the `stats` pointer and all counter
+    increments (context 256 -> 248 B on 64-bit); `w5500_set_stats` becomes a
+    no-op, `w5500_get_stats` returns NULL.
+  - `W5500_DNS_NO_CACHE`: compile out the four-entry DNS answer cache
+    (`w5500_dns_size()` 1912 -> 1344 B on 64-bit); `w5500_dns_set_cache`
+    and `w5500_dns_cache_clear` become no-ops.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
     `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
     (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,

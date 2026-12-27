@@ -49,6 +49,7 @@ static void w5500_spi_byte(w5500_handle_t h, uint8_t byte)
     (void)h->plat.spi_transfer_byte(byte);
 }
 
+#ifndef W5500_NO_STATS
 static void stats_spi_done(w5500_handle_t h, uint16_t len)
 {
     if (h->stats != NULL) {
@@ -70,6 +71,11 @@ static void stats_timeout(w5500_handle_t h)
         h->stats->timeouts++;
     }
 }
+#else
+#define stats_spi_done(h, len) ((void)(h), (void)(len))
+#define stats_spi_error(h)     ((void)(h))
+#define stats_timeout(h)       ((void)(h))
+#endif
 
 static w5500_result_t stats_timeout_ret(w5500_handle_t h)
 {

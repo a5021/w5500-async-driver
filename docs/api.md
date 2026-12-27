@@ -147,7 +147,9 @@ Notes:
 `link_changes`, `socket_opens`, `socket_closes`, `bytes_sent`,
 `bytes_received`, `datagrams_sent` and `datagrams_received`. The caller owns
 the storage; counters are plain `uint32_t` increments and need no locking
-beyond the driver's own hooks.
+beyond the driver's own hooks. Build with `W5500_NO_STATS` to compile the
+pointer and all increments out (`set_stats` becomes a no-op, `get_stats`
+returns NULL).
 
 ## DHCP (`include/w5500_dhcp.h`)
 
@@ -182,7 +184,8 @@ Callback status: `OK`, `ERR_TIMEOUT` (no answer), `ERR_STATE`
 `const w5500_dns_addr_t *addrs` with up to `W5500_DNS_MAX_ADDRS` entries, each
 holding `ip[4]` and `ttl_s`; `count` is 0 on error. CNAME chains are followed.
 A cached answer is delivered from the next `poll()` after `start()`, without
-sending a query.
+sending a query. Build with `W5500_DNS_NO_CACHE` to compile the cache out
+(`set_cache`/`cache_clear` become no-ops).
 
 ## SNTP (`include/w5500_sntp.h`)
 
