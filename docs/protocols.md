@@ -145,7 +145,8 @@ own schedule.
 - Phases: open+connect (event), send (poll), await reply (poll). A late
   reply triggers one resend at 2 s; no reply by 4 s reports `ERR_TIMEOUT`.
   Request and reply share one buffer: a resend rebuilds the request and
-  discards any partial reply.
+  discards any partial reply. After a resend, reply framing skips a stale
+  tail of the previous response until it finds the matching transaction id.
 - A Modbus exception, a mismatched transaction id or a malformed reply
   reports `W5500_ERR_STATE`. The socket is closed after every request.
 

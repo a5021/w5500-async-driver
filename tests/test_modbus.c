@@ -655,6 +655,53 @@ static void test_client_timeout(void)
     w5500_deinit(h);
 }
 
+static void test_client_resend_skips_stale_tail(void)
+{
+    static uint8_t mem[8192];
+    w5500_handle_t h = fixture_open();
+    w5500_modbus_client_t *cli = NULL;
+    uint8_t reply[16];
+    uint16_t txid;
+
+    CHECK_EQ(open_client(h, &cli, mem, sizeof(mem)), W5500_OK);
+    g_cli_calls = 0u;
+    CHECK_EQ(w5500_modbus_client_read(cli, 0u, 1u, W5500_MB_FC_READ_HOLDING,
+                                      0x10u, 1u),
+             W5500_OK);
+    cli_pump(h, cli, 0u);
+    txid = rd16(g_mock.last_sent[0]);
+
+    put16b(reply, txid);
+    put16b(reply + 2, 0u);
+    put16b(reply + 4, 5u);
+    reply[6] = 1u;
+    reply[7] = 3u;
+    reply[8] = 2u;
+    put16b(reply + 9, 0x0102u);
+
+    /* First 8 bytes arrive and are consumed; the remaining 3 bytes of that
+       reply stay late. */
+    mock_w5500_inject_rx(0, reply, 8u);
+    (void)w5500_modbus_client_poll(cli, 0u);
+
+    /* Resend at 2 s, then the stale tail is followed by the full reply. */
+    (void)w5500_modbus_client_poll(cli, 2000u);
+    CHECK_EQ(g_mock.last_sent_len[0], 12);
+    CHECK_EQ(rd16(g_mock.last_sent[0]), txid);
+    mock_w5500_inject_rx(0, reply + 8, 3u);
+    mock_w5500_inject_rx(0, reply, 11u);
+    cli_pump(h, cli, 2000u);
+
+    CHECK_EQ(g_cli_calls, 1u);
+    CHECK_EQ(g_cli_status, W5500_OK);
+    CHECK_EQ(g_cli_count, 1u);
+    CHECK_EQ(g_cli_regs[0], 0x0102u);
+
+    w5500_modbus_client_stop(cli);
+    w5500_deinit(h);
+    CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
+}
+
 static void test_client_write_multiple_resend(void)
 {
     static uint8_t mem[8192];
@@ -713,6 +760,7 @@ int main(void)
     test_client_read();
     test_client_write_and_exception();
     test_client_timeout();
+    test_client_resend_skips_stale_tail();
     test_client_write_multiple_resend();
 
     if (g_failures == 0) {

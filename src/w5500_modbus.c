@@ -818,6 +818,60 @@ w5500_result_t w5500_modbus_client_write_multiple(
     return W5500_OK;
 }
 
+/* Locate a valid response frame. Before a resend the frame must start at
+   offset 0. After a resend, a late tail of the previous reply may precede the
+   new frame, so scan for the transaction id; the parser validates the rest. */
+static int mb_client_parse_reply(struct w5500_modbus_client *cli,
+                                 w5500_mb_adu_t *a)
+{
+    uint16_t off = 0u;
+
+    for (;;) {
+        uint16_t mbap_len;
+        uint16_t total;
+
+        if ((uint16_t)(off + 8u) > cli->rx_len) {
+            break;
+        }
+        if (get16(cli->pkt + off) != cli->txid) {
+            if (cli->resent == 0u) {
+                return 0;
+            }
+            off++;
+            continue;
+        }
+        mbap_len = get16(cli->pkt + off + 4u);
+        total = (uint16_t)(6u + mbap_len);
+        if (mbap_len < 2u || mbap_len > 254u || total > sizeof(cli->pkt)) {
+            if (cli->resent == 0u) {
+                return -1;
+            }
+            off++;
+            continue;
+        }
+        if ((uint16_t)(off + total) > cli->rx_len) {
+            /* Header found, body still in flight: drop any stale prefix. */
+            if (off != 0u) {
+                cli->rx_len = (uint16_t)(cli->rx_len - off);
+                memmove(cli->pkt, cli->pkt + off, cli->rx_len);
+            }
+            return 0;
+        }
+        if (w5500_mb_parse_response(cli->pkt + off, total, cli->txid, a) == 0) {
+            return 1;
+        }
+        if (cli->resent == 0u) {
+            return 0;
+        }
+        off++;
+    }
+    if (cli->resent != 0u && off != 0u) {
+        cli->rx_len = (uint16_t)(cli->rx_len - off);
+        memmove(cli->pkt, cli->pkt + off, cli->rx_len);
+    }
+    return 0;
+}
+
 w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
                                         uint32_t now_ms)
 {
@@ -874,16 +928,14 @@ w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
     }
 
     if (cli->rx_len >= 8u) {
-        uint16_t mbap_len = get16(cli->pkt + 4);
-        uint16_t total = (uint16_t)(6u + mbap_len);
         w5500_mb_adu_t a;
+        int parsed = mb_client_parse_reply(cli, &a);
 
-        if (mbap_len < 2u || mbap_len > 254u || total > sizeof(cli->pkt)) {
+        if (parsed < 0) {
             mb_client_finish(cli, W5500_ERR_STATE, 0u);
             return W5500_OK;
         }
-        if (cli->rx_len >= total &&
-            w5500_mb_parse_response(cli->pkt, total, cli->txid, &a) == 0) {
+        if (parsed > 0) {
             if ((a.fc & 0x80u) != 0u || a.fc != cli->fc) {
                 mb_client_finish(cli, W5500_ERR_STATE, 0u); /* exception */
                 return W5500_OK;
@@ -925,6 +977,10 @@ w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
             rc = w5500_socket_send(cli->sock, cli->pkt, cli->req_len, &sent);
             if (rc == W5500_ERR_BUSY) {
                 return W5500_OK; /* try again on the next tick */
+            }
+            if (rc != W5500_OK || sent != cli->req_len) {
+                mb_client_finish(cli, W5500_ERR_STATE, 0u);
+                return W5500_OK;
             }
             cli->resent = 1u;
             cli->t_last = now_ms;

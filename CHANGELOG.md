@@ -45,6 +45,9 @@ versioning: [Semantic Versioning](https://semver.org/).
 ### Fixed
 - DNS: restarting a query drops a pending cache hit from the previous start;
   before, the old answer was delivered for the new name.
+- Modbus client: after a resend, a late tail of the previous reply no longer
+  corrupts the new reply frame; resend reports send errors instead of
+  ignoring them.
   - DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
     656 B in the `-Os` stack-usage report.
   - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
