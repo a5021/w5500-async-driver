@@ -27,7 +27,8 @@ versioning: [Semantic Versioning](https://semver.org/).
     `W5500_CONTEXT_STORAGE`, `w5500_context_size()`. `W5500_CONTEXT_STORAGE` is C99 aligned; `W5500_CONTEXT_ALIGN`; `w5500_init` rejects misaligned storage (`W5500_ERR_PARAM`).
   - `make size`: size-oriented core build (`-Os`, `-ffunction-sections`,
     `-fdata-sections`, `W5500_MINIMAL`, `ar`, `size`);
-    hints `-Wl,--gc-sections`, `-Os`, `-flto`.
+    hints `-Wl,--gc-sections`, `-Os`, `-flto`. Also prints per-module
+    `size` of the full build and the top 12 stack users (`-fstack-usage`).
 - `tests/test_perf.c` (host): locks current SPI-transaction baselines
   (`w5500_check`=3, `w5500_socket_tx_free`=2, `w5500_socket_rx_available`=2,
   idle `w5500_poll` > 0) via `w5500_stats_t`, no hardware.

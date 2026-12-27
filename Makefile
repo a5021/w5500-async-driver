@@ -156,6 +156,16 @@ size:
 	size $(BUILD)/libw5500_size.a || true
 	@echo "Link firmware with -Wl,--gc-sections -Os (-flto optional);"
 	@echo "add protocol modules only when needed; W5500_MINIMAL drops them."
+	@mkdir -p $(BUILD)/size
+	@for f in src/w5500.c src/w5500_sockets.c $(PROTO_SRC); do \
+	    $(CC) -Wall -Wextra -std=c99 -Werror -Os -ffunction-sections \
+	    -fdata-sections -fstack-usage -Iinclude -Isrc -c $$f \
+	    -o $(BUILD)/size/$$(basename $$f .c).o || exit 1; \
+	done
+	@echo "Per module (full build, -Os):"
+	size $(BUILD)/size/*.o
+	@echo "Stack per function, bytes (top 12):"
+	@cat $(BUILD)/size/*.su | awk -F'\t' '{print $$2, $$1}' | sort -nr | head -12
 
 # =============================================================================
 # FUZZ TARGETS (requires Clang; libFuzzer by default, ASan/UBSan fallback)
