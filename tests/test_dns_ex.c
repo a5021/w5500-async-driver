@@ -411,6 +411,47 @@ static void test_cache_subsecond_ttl(void)
     CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
 }
 
+static void test_restart_drops_cache_hit(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h = fixture_open();
+    w5500_dns_t *d = NULL;
+    static const uint8_t server[4] = {8, 8, 8, 8};
+    static const uint8_t ip[4] = {1, 2, 3, 4};
+    uint8_t pkt[512];
+    uint16_t qid, len;
+    char first[] = "a.example.com";
+    char other[] = "b.example.org";
+
+    CHECK_EQ(w5500_dns_init_multi(&d, mem, sizeof(mem), h, server, multi_cb,
+                                  NULL), W5500_OK);
+    w5500_dns_set_cache(d, 1u);
+    g_calls = 0u;
+
+    /* Cache a.example.com. */
+    CHECK_EQ(w5500_dns_start(d, first, 0u), W5500_OK);
+    qid = sent_qid();
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    len = build_a_reply(pkt, qid, first, ip, 60u);
+    mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_dns_poll(d, 0u), W5500_OK);
+    CHECK_EQ(g_calls, 1u);
+
+    /* Pending cache hit, then a restart for another name: the cached answer
+       must not be delivered; a real query goes on the wire instead. */
+    g_calls = 0u;
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    CHECK_EQ(w5500_dns_start(d, first, 1000u), W5500_OK);
+    CHECK_EQ(w5500_dns_start(d, other, 1000u), W5500_OK);
+    CHECK(sent_qid() != qid);
+    CHECK_EQ(w5500_dns_poll(d, 1000u), W5500_OK);
+    CHECK_EQ(g_calls, 0u);
+
+    w5500_dns_stop(d);
+    w5500_deinit(h);
+    CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
+}
+
 static void test_cache_time_wrap(void)
 {
     static uint8_t mem[4096];
@@ -475,6 +516,7 @@ int main(void)
     test_cache_long_name();
     test_cache_subsecond_ttl();
     test_cache_time_wrap();
+    test_restart_drops_cache_hit();
 #endif
     test_init_validation();
     if (g_failures == 0) {

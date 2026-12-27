@@ -626,6 +626,7 @@ w5500_result_t w5500_dns_start(w5500_dns_t *dns, const char *name,
     strncpy(dns->name, name, sizeof(dns->name) - 1u);
 
 #ifndef W5500_DNS_NO_CACHE
+    dns->from_cache = 0u; /* a pending cache hit from a previous start is dropped */
     if (dns->cache_on) {
         if (dns_cache_get(dns, now_ms, dns->cache_hit,
                           &dns->cache_hit_count)) {
