@@ -231,7 +231,7 @@ anything else gets exception 01.
 | `w5500_modbus_client_read(c, now_ms, unit, fc, addr, count)` | FC3/FC4 |
 | `w5500_modbus_client_write_single(c, now_ms, unit, addr, value)` | FC6 |
 | `w5500_modbus_client_write_multiple(c, now_ms, unit, addr, values, count)` | FC16 |
-| `w5500_modbus_client_poll(c, now_ms)` | Drive connect/send/await |
+| `w5500_modbus_client_poll(c, now_ms)` | Drive connect/send/await (connect bounded by 2 s; a late reply triggers one resend at 2 s, timeout at 4 s) |
 | `w5500_modbus_client_stop(c)` | Close the socket |
 
 The callback receives `OK` with the register array for reads, `OK` with NULL

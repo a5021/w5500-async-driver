@@ -17,8 +17,8 @@
 
 The firmware examples are not built by the host Makefile: they need the CMSIS
 device headers and a startup file from your firmware project. `make examples`
-builds and runs the emulator demo (`host_mock_demo`, an end-to-end API check)
-and runs `clang -fsyntax-only` over the CMSIS-free firmware examples; the
+builds and runs the emulator demos (`host_mock_demo`, `host_http_demo`)
+and runs `$(CC) -fsyntax-only` over the CMSIS-free firmware examples; the
 FreeRTOS example additionally needs the FreeRTOS headers.
 
 To use one in a project:

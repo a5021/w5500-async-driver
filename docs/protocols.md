@@ -187,6 +187,7 @@ tick driven, keeps all state in caller-owned memory and uses no heap.
   `w5500_mqtt_stop()` closes without a callback; after it, `poll()` returns
   `ERR_STATE` until reconnecting.
 
-Limitations: outbound QoS 1/2 publishing, QoS 2, multiple pending
-subscriptions, TLS and websockets are not implemented. Packets are capped
-at 512 bytes.
+Limitations: outbound QoS 1/2 publishing, multiple pending
+subscriptions, TLS and websockets are not implemented. Retained
+publishing is outbound only: `w5500_mqtt_publish()` takes a retain flag.
+Packets are capped at 512 bytes (override with `W5500_MQTT_PKT_MAX`).

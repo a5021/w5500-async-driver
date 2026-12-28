@@ -242,7 +242,7 @@ static void mock_mem_write(uint8_t bsb, uint16_t addr, uint8_t val)
     if (bsb == W5500_BSB_COMMON) {
         uint8_t off = (uint8_t)(addr & 0x3Fu);
         if (off == (W5500_REG_MR & 0x3Fu) && (val & W5500_MR_RST) != 0u) {
-            mock_w5500_reset(); /* S/W reset; knobs preserved */
+            mock_w5500_reset(); /* S/W reset; only cr_stuck preserved */
             return;
         }
         g_mock.common[off] = val;
