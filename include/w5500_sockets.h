@@ -62,9 +62,9 @@ typedef void (*w5500_event_cb_t)(w5500_socket_t sock,
 /**
  * @brief Open a hardware socket with option flags.
  * @param flags  Any combination of @ref W5500_SOCK_F_NO_DELAY (TCP only),
- *               @ref W5500_SOCK_F_MULTI and @ref W5500_SOCK_F_BROADCAST_BLOCK
- *               (UDP only); unknown bits or flags invalid for the protocol
- *               return W5500_ERR_PARAM.
+ *               @ref W5500_SOCK_F_MULTI, @ref W5500_SOCK_F_IGMP_V2 and
+ *               @ref W5500_SOCK_F_BROADCAST_BLOCK (UDP only); unknown bits or
+ *               flags invalid for the protocol return W5500_ERR_PARAM.
  * @return Same semantics as w5500_socket_open().
  */
 w5500_result_t w5500_socket_open_ex(w5500_handle_t handle,
@@ -138,10 +138,10 @@ w5500_result_t w5500_socket_sendto(w5500_socket_t sock,
  *        advanced and RECV is issued.
  * @param recvd  Receives the number of bytes actually read (0 if none).
  *
- * @note A zero-length UDP datagram raises W5500_EVENT_DATA_RECEIVED but
- *       leaves Sn_RX_RSR == 0, so w5500_socket_recv() returns 0 bytes.
- *       Treat "event with recvd == 0" on a UDP socket as an empty datagram,
- *       not as an error.
+ * @note A zero-length UDP datagram raises W5500_EVENT_DATA_RECEIVED with
+ *       its 8-byte header still in Sn_RX_RSR (8); w5500_socket_recv()
+ *       consumes the header and returns 0 bytes. Treat "event with
+ *       recvd == 0" on a UDP socket as an empty datagram, not as an error.
  */
 w5500_result_t w5500_socket_recv(w5500_socket_t sock,
                                  uint8_t *data,

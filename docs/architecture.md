@@ -120,8 +120,8 @@ events are consumed before a protocol tries to transmit again.
 
 ## Timeouts and delays
 
-- `w5500_set_timeout()` bounds every chip wait (default 1000 ms, 0 is
-  rejected).
+- `w5500_set_timeout()` bounds every chip wait (default 1000 ms; 0 and values
+  above `0xFFFFF` ms are rejected).
 - Without `delay_us`, waits step in 1 ms increments using `delay_ms` (or just
   counting when the hook is NULL).
 - With `delay_us`, waits step in 100 us increments, giving much faster
@@ -146,8 +146,10 @@ itself never sleeps and never waits for the chip beyond the command timeout.
   Protocol modules are caller-allocated. `w5500_deinit` never frees.
 - Protocol modules are also caller-allocated: each exposes `*_size()` and an
   `_init(&ptr, mem, size, ...)` that stores all state, packet buffers and
-  results inside that block (DHCP/DNS/SNTP roughly 1.2 KB each, Modbus server
-  about 2.2 KB, Modbus client about 1 KB).
+  results inside that block. On 64-bit hosts: DHCP 664 B, DNS 1520 B with
+  cache (832 B with `W5500_DNS_NO_CACHE`), SNTP 96 B, Modbus client 576 B,
+  MQTT 1144 B, Modbus server 576 B per listener (2184 B for four, see
+  `w5500_modbus_server_size_for()`).
 - Nothing is reference-counted; lifetime is the caller's responsibility.
 
 ## Design invariants

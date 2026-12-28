@@ -34,7 +34,7 @@ Chip identity: `W5500_HW_VERSION` (0x04), `W5500_SOCKET_COUNT` (4).
 | Function | Purpose | Notes |
 |----------|---------|-------|
 | `w5500_sw_reset(h)` | MR.RST and wait for self-clear | Bounded by the timeout |
-| `w5500_check(h)` | Probe VERSIONR, factory RTR and PHYCFGR | `ERR_CHIP` on mismatch |
+| `w5500_check(h)` | Probe VERSIONR, factory RTR and PHYCFGR | `ERR_CHIP` on VERSIONR/RTR mismatch or `PHYCFGR == 0xFF` |
 | `w5500_get_hw_version(h, &ver)` | Raw VERSIONR byte | |
 | `w5500_set_timeout(h, ms)` | Chip-wait timeout | 0 or > 0xFFFFF rejected; default 1000 ms |
 | `w5500_get_link_status(h, &up)` | PHYCFGR LNK bit | |
@@ -183,7 +183,8 @@ to the chip before the callback.
 | `w5500_dns_stop(r)` | Close the socket |
 
 Callback status: `OK`, `ERR_TIMEOUT` (no answer), `ERR_STATE`
-(NXDOMAIN/SERVFAIL or a broken reply). The multi callback receives
+(NXDOMAIN/SERVFAIL or a broken reply), or the socket send error if a retry
+send fails. The multi callback receives
 `const w5500_dns_addr_t *addrs` with up to `W5500_DNS_MAX_ADDRS` entries, each
 holding `ip[4]` and `ttl_s`; `count` is 0 on error. CNAME chains are followed.
 A cached answer is delivered from the next `poll()` after `start()`, without

@@ -65,7 +65,12 @@ authoritative deep runs happen in CI on Ubuntu.
 
 `.github/workflows/ci.yml`:
 
-- **host-tests** - `make test` (GCC) and `make examples` (syntax check);
+- **host-tests** - matrix over `gcc` and `clang`: `make CC=<cc> test` and
+  `make CC=<cc> examples` (runs the two host demos and syntax-checks the
+  STM32 examples); the gcc leg also measures coverage;
+- **cmake** - configure, build and run CTest with CMake;
+- **configs** - `make configs` (unit suite under each knob set and core-only
+  `W5500_MINIMAL` library build);
 - **fuzz** - `make FUZZ_CC=clang FUZZ_TIME=5 fuzz-all` (libFuzzer), with an
   apt package cache and a `build/fuzz/corpus` cache (per-commit key plus a
   restore-key prefix) so coverage accumulates between runs.

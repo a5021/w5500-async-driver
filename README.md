@@ -89,9 +89,12 @@ network controller. One repository for every development stage (see
 │   ├── stm32f4_baremetal/  # TCP client without an OS
 │   ├── stm32f4_freertos/   # TCP echo server under FreeRTOS
 │   ├── stm32f4_dhcp_dns/   # DHCP -> DNS -> TCP without an OS
+│   ├── stm32f4_http_client/ # HTTP client (DHCP -> DNS -> GET)
+│   ├── stm32f4_http_server/ # HTTP server on port 80
 │   ├── stm32f4_modbus_server/ # Modbus TCP server (FC 3/4/6/16)
 │   ├── stm32f4_bench/      # Cycle-count benchmark (DWT)
-│   └── host_mock_demo/     # Full stack against the emulator (runs in CI)
+│   ├── host_mock_demo/     # Full stack against the emulator (runs in CI)
+│   └── host_http_demo/     # HTTP codec demo (runs in CI)
 ├── tests/                # Unit tests + W5500 emulator + fuzz harnesses
 │   └── fuzz/             # 17 harnesses, corpus, dictionary (docs/fuzzing.md)
 ├── docs/                 # Architecture, API, protocols, fuzzing, stages
@@ -168,12 +171,15 @@ int main(void)
 Full examples: [examples/stm32f4_baremetal](examples/stm32f4_baremetal/main.c),
 [examples/stm32f4_freertos](examples/stm32f4_freertos/main.c),
 [examples/stm32f4_dhcp_dns](examples/stm32f4_dhcp_dns/main.c),
+[examples/stm32f4_http_client](examples/stm32f4_http_client/main.c),
+[examples/stm32f4_http_server](examples/stm32f4_http_server/main.c),
 [examples/stm32f4_modbus_server](examples/stm32f4_modbus_server/main.c),
 [examples/stm32f4_bench](examples/stm32f4_bench/main.c).
-The host demo [examples/host_mock_demo](examples/host_mock_demo/main.c) runs
-the whole stack against the emulator and is executed by `make examples` in CI;
-the firmware examples are syntax-checked (`clang -fsyntax-only`) because the
-STM32 port needs no vendor headers. See
+The host demos [examples/host_mock_demo](examples/host_mock_demo/main.c) and
+[examples/host_http_demo](examples/host_http_demo/main.c) run against the
+emulator and are executed by `make examples` in CI; the firmware examples
+are syntax-checked (`$(CC) -fsyntax-only`) because the STM32 port needs no
+vendor headers. See
 [examples/README.md](examples/README.md) for a per-example overview.
 
 ## DHCP and DNS quick start
@@ -313,7 +319,7 @@ duplex (`full_duplex`).
 | `W5500_ERR_SPI` | platform failure | `spi_select`/`deselect`/`transfer_byte` not set |
 | `W5500_ERR_STATE` | operation invalid in this state | `send` on UDP, keep-alive probe not on ESTABLISHED |
 | `W5500_ERR_NOMEM` | no free slot / too little caller storage | all four sockets are occupied, or `mem_size` is smaller than `w5500_context_size()` |
-| `W5500_ERR_CHIP` | wrong chip on the bus | VERSIONR != 0x04 or RTR != 0x07D0 |
+| `W5500_ERR_CHIP` | wrong chip on the bus | VERSIONR != 0x04, RTR != 0x07D0 or PHYCFGR == 0xFF |
 | `W5500_ERR_BUSY` | resource busy | another `send` before `SEND_DONE` |
 
 ## HTTP examples

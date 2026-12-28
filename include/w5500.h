@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-/** Expected value of the chip VERSIONR register (0x0039). */
+/** Expected VERSIONR value (register address 0x0039). */
 #define W5500_HW_VERSION            0x04u
 
 /** Library version (semantic, independent of the chip revision). */
@@ -121,11 +121,11 @@ void w5500_deinit(w5500_handle_t handle);
 w5500_result_t w5500_sw_reset(w5500_handle_t handle);
 
 /**
- * @brief Read VERSIONR and RTR to verify a healthy W5500 is on the bus.
+ * @brief Probe VERSIONR, RTR and PHYCFGR to verify a healthy W5500 is on the bus.
  *
- * A real chip always reports VERSIONR == 0x04 and boots with the factory
- * retransmission timer (RTR == 0x07D0). Two independent probes make a
- * floating or miswired bus much less likely to pass by accident.
+ * A real chip reports VERSIONR == 0x04, boots with the factory retransmission
+ * timer (RTR == 0x07D0) and PHYCFGR is not 0xFF. The independent probes make
+ * a floating or miswired bus much less likely to pass by accident.
  */
 w5500_result_t w5500_check(w5500_handle_t handle);
 

@@ -49,9 +49,9 @@ the same state machine for burst transfers.
 
 ## Behavior knobs
 
-All knobs default to 0 except `connect_ok` (default 1). They survive
-`mock_w5500_reset()` (only `connect_ok` is forced back to 1), so they can be
-set before a reset to model a chip condition that persists across resets.
+All knobs default to 0 except `connect_ok` (default 1). `mock_w5500_reset()`
+preserves only `cr_stuck`, lock counters and `elapsed_ms`; `connect_ok` is
+forced back to 1 and the other knobs are zeroed.
 
 | Knob | Field | Effect |
 |------|-------|--------|
@@ -59,7 +59,9 @@ set before a reset to model a chip condition that persists across resets.
 | `connect_ok` | `g_mock.connect_ok` | `CONNECT` on a TCP socket in INIT state succeeds (`ESTABLISHED` + `CON` IR) when 1; fails (`CLOSED` + `TIMEOUT` IR) when 0. |
 | `send_stall` | `g_mock.send_stall` | `SEND` command is accepted but `mock_do_send()` is never called: TX data stays in the buffer and `SEND_OK` is never set. Use `mock_w5500_complete_send()` to finish it manually. |
 | `unstable_counter` | `g_mock.unstable_counter` | Every low byte of a computed `Sn_TX_FSR`/`Sn_RX_RSR` read alternates by 1, so two successive samples never match. Models a bus glitch that makes `w5500_read16_consistent()` give up with `W5500_ERR_TIMEOUT` after 8 attempts. |
-| `phycfgr` | `g_mock.phycfgr` | Raw `PHYCFGR` byte; bit0 = link on, bit1 = 100 Mbps, bit2 = full duplex. |
+
+PHYCFGR reads come from `common[0x2E]` (preset to `0x01` by reset); the
+`phycfgr` struct field is unused.
 
 `mock_w5500_reset()` zeroes all memory and counters, then restores
 `cr_stuck`, lock counters and `elapsed_ms`, forces `connect_ok = 1`, and seeds
@@ -101,7 +103,7 @@ Writing `Sn_IR` is write-1-to-clear: `Sn_IR &= ~val`.
 
 1. Call `mock_w5500_reset()` before each test case (done by `fixture_open()`).
 2. Build the platform with `mock_w5500_plat()` or `_burst()`.
-3. Open a driver handle with `w5500_init()` / `w5500_init()`.
+3. Open a driver handle with `w5500_init(&h, mem, w5500_context_size(), &plat)`.
 4. Drive the chip through the public API; assert on `g_mock.*` fields directly
    for register-level expectations.
 5. Use `mock_w5500_inject_rx()` to simulate received data and

@@ -19,10 +19,11 @@ versioning: [Semantic Versioning](https://semver.org/).
     All `*_init()` (DHCP, DNS, SNTP, Modbus server/client, MQTT) reject
     misaligned `mem` with `W5500_ERR_PARAM`; `W5500_CONTEXT_STORAGE` is built on it.
   - `W5500_DNS_NO_CACHE`: compile out the four-entry DNS answer cache
-    (`w5500_dns_size()` 1400 -> 832 B on 64-bit); `w5500_dns_set_cache`
+    (`w5500_dns_size()` 1520 -> 832 B on 64-bit); `w5500_dns_set_cache`
     and `w5500_dns_cache_clear` become no-ops.
   - DNS resolver uses one packet buffer for query and reply (retries rebuild
-    the query first): `w5500_dns_size()` 1912 -> 1400 B on 64-bit.
+    the query first): `w5500_dns_size()` 1912 -> 1520 B on 64-bit (1400 B
+    before the cache expansion below).
   - DHCP client uses one packet buffer for request and reply (retries rebuild
     the request first): `w5500_dhcp_size()` 1240 -> 664 B on 64-bit.
   - SNTP client uses one packet buffer; the fixed request is rebuilt per

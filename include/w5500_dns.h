@@ -39,7 +39,8 @@ typedef struct {
 /**
  * @brief Result callback (always called exactly once per started query).
  * @param status  W5500_OK (ip valid), W5500_ERR_TIMEOUT (no answer after
- *                the retries) or W5500_ERR_STATE (server error/NXDOMAIN).
+ *                the retries), W5500_ERR_STATE (server error/NXDOMAIN) or a
+ *                socket error when a retry send fails.
  */
 typedef void (*w5500_dns_cb_t)(w5500_dns_t *dns,
                                const uint8_t ip[4],

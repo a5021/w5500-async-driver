@@ -8,7 +8,7 @@ its tests are in `src/`, `include/` and `tests/`.
 |-------|--------|-------------|
 | 1 | done | Driver core, register map, asynchronous socket API, STM32 bare-metal port, FreeRTOS port, unit tests with a chip emulator |
 | 2 | done | Fuzzing: 17 libFuzzer harnesses, corpus/dictionary, CI (host-tests + fuzz) |
-| 3 | done | Core hardening: SIR-based polling and `w5500_irq_pending()`, link events, VERSIONR+RTR chip probe, `open_ex` flags, TTL/TOS/MSS/status/keep-alive probe, `ERR_BUSY` for an in-flight SEND, RTR/RCR tuning, `delay_us` |
+| 3 | done | Core hardening: SIR-based polling and `w5500_irq_pending()`, link events, VERSIONR+RTR+PHYCFGR chip probe, `open_ex` flags, TTL/TOS/MSS/status/keep-alive probe, `ERR_BUSY` for an in-flight SEND, RTR/RCR tuning, `delay_us` |
 | 4 | done | Per-socket buffer layout (`w5500_set_socket_buffers`), zero-length UDP semantics, link-recovery example and error-code table |
 | 5 | done | Protocol layer: DHCP client, DNS resolver, plus `fuzz-dhcp`/`fuzz-dns` |
 | 6 | done | Modbus TCP: server (FC 3/4/6/16, up to 4 clients, register map via callbacks) and polling client, `fuzz-modbus`, example checked in CI |

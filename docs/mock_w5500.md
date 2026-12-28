@@ -42,15 +42,18 @@ All knobs are `uint8_t` on `g_mock` and default to 0 unless noted:
 | `cr_stuck` | Sn_CR never self-clears (simulates a hung chip); OPEN/LISTEN/CONNECT/etc. block until timeout |
 | `connect_ok` | CONNECT succeeds instantly when 1 (default); fails with timeout when 0 |
 | `send_stall` | SEND accepted but never completes (no SEND_OK) |
-| `phycfgr` | Value returned for PHYCFGR reads (LNK/SPD/DPX bits) |
+| `unstable_counter` | FSR/RSR low-byte reads alternate, so consistent reads time out |
 
-Knobs are preserved across `mock_w5500_reset()` except `connect_ok`, which
-is forced to 1. The fuzz fixture `fuzz_open_handle()` zeroes all knobs
-before each input so they never leak between fuzz cases.
+`mock_w5500_reset()` preserves only `cr_stuck` (plus `lock_count`,
+`unlock_count`, `elapsed_ms`), forces `connect_ok` back to 1 and zeroes the
+other knobs. The fuzz fixture `fuzz_open_handle()` also zeroes `cr_stuck`,
+`connect_ok` and `send_stall` before each input. PHYCFGR reads come from
+`common[0x2E]` (preset to `0x01` by reset); the `phycfgr` struct field is
+unused.
 
 ## SPI transaction counters
 
-`bus_reads` counts every SPI read transaction observed by the emulator.
+`bus_reads` counts every SPI read data byte observed by the emulator.
 This is used by `tests/test_w5500.c` (`test_poll_read_budget`) to assert
 that `w5500_poll()` does not read `Sn_SR` unnecessarily for UDP sockets.
 
@@ -58,7 +61,7 @@ that `w5500_poll()` does not read `Sn_SR` unnecessarily for UDP sockets.
 
 | Helper | Purpose |
 |--------|---------|
-| `mock_w5500_reset()` | Reset emulator to post-reset defaults (knobs preserved) |
+| `mock_w5500_reset()` | Reset emulator to post-reset defaults (only `cr_stuck` preserved) |
 | `mock_w5500_plat(&plat)` | Fill a `w5500_plat_if_t` bound to the emulator (byte-loop path) |
 | `mock_w5500_plat_burst(&plat)` | Same but with `spi_transfer_burst` enabled |
 | `mock_w5500_inject_rx(sock, data, len)` | Deposit bytes into socket RX and set `Sn_IR.RECV` |
@@ -90,7 +93,6 @@ that `w5500_poll()` does not read `Sn_SR` unnecessarily for UDP sockets.
 
 ## Limitations
 
-- Only one socket can be injected into at a time via `inject_rx`.
 - `last_sent` capture is limited to `MOCK_CAPTURE_MAX` (2048) bytes per
   socket.
 - The emulator does not model ARP, ICMP, or electrical behavior; use the
