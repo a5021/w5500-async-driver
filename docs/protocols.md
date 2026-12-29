@@ -11,7 +11,9 @@ The socket-based modules follow the same contract:
   `W5500_ERR_NOMEM` when `size` is too small and `W5500_ERR_PARAM` when `mem`
   is misaligned.
 - **Tick driven**: `_poll(instance, now_ms)` never blocks. `now_ms` is a
-  free-running millisecond counter; unsigned wraparound is handled.
+  free-running millisecond counter; unsigned wraparound is handled. Call
+  `w5500_poll()` before the protocol polls each iteration: protocol modules
+  read a socket only after its `DATA_RECEIVED` event has been delivered.
 - **One task**: every `_poll` and `w5500_poll()` must run in the same task
   (or under the same mutex).
 - **Socket budget**: each instance consumes hardware sockets from the pool of
@@ -37,7 +39,7 @@ The socket-based modules follow the same contract:
 
 ```c
 for (;;) {
-    w5500_poll(h);                    /* events + SEND_DONE first */
+    w5500_poll(h);                    /* events + DATA_RECEIVED/SEND_DONE first */
     w5500_dhcp_poll(dhcp, now_ms);    /* renew, retransmit */
     if (dns_active) {
         w5500_dns_poll(dns, now_ms);  /* only while a query is in flight */
@@ -119,7 +121,7 @@ own schedule.
   with `max_clients` in 1..4 opens that many listeners on the same port (each
   can carry one client). TCP no-delay is enabled for every listener.
   Storage is sized per server: `w5500_modbus_server_size_for(max_clients)`
-  (576 B for 1 listener, 2184 B for 4 on 64-bit); `w5500_modbus_server_size()`
+  (320 B for 1 listener, 1160 B for 4 on 64-bit); `w5500_modbus_server_size()`
   remains the size for the maximum of four.
 - Requests are reassembled from the TCP stream using the MBAP length field.
   A frame with an illegal MBAP length or an inconsistent PDU drops that

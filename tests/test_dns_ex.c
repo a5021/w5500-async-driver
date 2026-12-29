@@ -264,6 +264,7 @@ static void test_cache_and_multi(void)
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_cname_reply(pkt, qid, 60u);
     mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_calls, 1u);
     CHECK_EQ(g_status, W5500_OK);
@@ -341,6 +342,7 @@ static void test_cache_long_name(void)
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_a_reply(pkt, qid, longname, ip, 60u);
     mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_calls, 1u);
     CHECK_EQ(g_count, 1u);
@@ -357,6 +359,7 @@ static void test_cache_long_name(void)
 
     len = build_a_reply(pkt, sent_qid(), longname, ip, 60u);
     mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, 1000u), W5500_OK);
     CHECK_EQ(g_calls, 2u);
     CHECK_EQ(memcmp(g_ips[0], ip, 4), 0);
@@ -388,6 +391,7 @@ static void test_cache_subsecond_ttl(void)
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_a_reply(pkt, qid1, name, ip, 60u);
     mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_calls, 1u);
     CHECK_EQ(g_count, 1u);
@@ -403,6 +407,7 @@ static void test_cache_subsecond_ttl(void)
 
     len = build_a_reply(pkt, qid2, name, ip, 60u);
     mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, 59500u), W5500_OK);
     CHECK_EQ(g_calls, 2u);
 
@@ -434,6 +439,7 @@ static void test_restart_drops_cache_hit(void)
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_a_reply(pkt, qid, first, ip, 60u);
     mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_calls, 1u);
 
@@ -475,6 +481,7 @@ static void test_cache_time_wrap(void)
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_a_reply(pkt, qid, name, ip, 60u);
     mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, t0), W5500_OK);
     CHECK_EQ(g_calls, 1u);
 

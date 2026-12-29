@@ -227,6 +227,7 @@ int main(void)
 
     len = build_dhcp_reply(rx, 2u, xid, lease_ip); /* OFFER */
     mock_w5500_inject_rx(0, rx, len);
+    pump(h); /* w5500_poll() dispatches DATA_RECEIVED before the protocol poll */
     CHECK(w5500_dhcp_poll(dhcp, 0u) == W5500_OK);
     pump(h);
     /* The client answered with REQUEST (option 53 = 3). */
@@ -235,6 +236,7 @@ int main(void)
 
     len = build_dhcp_reply(rx, 5u, xid, lease_ip); /* ACK */
     mock_w5500_inject_rx(0, rx, len);
+    pump(h);
     CHECK(w5500_dhcp_poll(dhcp, 0u) == W5500_OK);
     CHECK(g_dhcp_events == 1u && g_dhcp_event == W5500_DHCP_EVENT_BOUND);
     CHECK(w5500_dhcp_get_config(dhcp, cfg_ip, NULL, NULL, dns_srv) == W5500_OK);
@@ -253,6 +255,7 @@ int main(void)
     pump(h);
     len = build_dns_answer(rx, qid, answer_ip);
     mock_w5500_inject_rx(1, rx, len);
+    pump(h);
     CHECK(w5500_dns_poll(dns, 0u) == W5500_OK);
     CHECK(g_dns_results == 1u && g_dns_status == W5500_OK);
     CHECK(memcmp(g_dns_ip, answer_ip, 4) == 0);

@@ -264,9 +264,11 @@ static void test_irq_pending(void)
     uint8_t ir = 0xFFu;
     uint8_t sir = 0xFFu;
 
+    g_mock.bus_reads = 0u;
     CHECK_EQ(w5500_irq_pending(h, &ir, &sir), W5500_OK);
     CHECK_EQ(ir, 0);
     CHECK_EQ(sir, 0);
+    CHECK_EQ(g_mock.bus_reads, 3u); /* one IR/IMR/SIR burst */
 
     CHECK_EQ(w5500_socket_open(h, W5500_PROTO_TCP, 5000u, evt_cb, NULL, &s),
              W5500_OK);
@@ -396,6 +398,15 @@ static void test_socket_options(void)
     CHECK_EQ(w5500_socket_open(h, W5500_PROTO_TCP, 5000u, evt_cb, NULL, &s),
              W5500_OK);
     CHECK_EQ(g_mock.sreg[0][W5500_Sn_TTL], 128); /* default at open */
+    CHECK_EQ(g_mock.sreg[0][W5500_Sn_KPALVTR], 0);
+
+    /* Sn_KPALVTR is an 8-bit register: it must not spill into 0x30/Sn_MR. */
+    CHECK_EQ(w5500_socket_set_keepalive(s, 5u), W5500_OK);
+    CHECK_EQ(g_mock.sreg[0][W5500_Sn_KPALVTR], 5);
+    CHECK_EQ(g_mock.sreg[0][W5500_Sn_MR], W5500_Sn_MR_TCP);
+    CHECK_EQ(w5500_socket_set_keepalive(s, 256u), W5500_ERR_PARAM);
+    CHECK_EQ(g_mock.sreg[0][W5500_Sn_KPALVTR], 5);
+    CHECK_EQ(w5500_socket_set_keepalive(s, 0u), W5500_OK);
 
     CHECK_EQ(w5500_socket_set_ttl(s, 42u), W5500_OK);
     CHECK_EQ(g_mock.sreg[0][W5500_Sn_TTL], 42);
@@ -832,6 +843,18 @@ static void test_udp_flow(void)
     CHECK(memcmp(g_mock.last_sent[0], "pong", 4) == 0);
     CHECK(memcmp(&g_mock.sreg[0][W5500_Sn_DIPR], peer, 4) == 0);
 
+    /* UDP is all-or-nothing: a datagram larger than the free TX space is not
+       sent at all, even when part of the buffer would fit. */
+    CHECK_EQ(w5500_poll(h), W5500_OK); /* consume SEND_DONE from the pong */
+    {
+        static uint8_t big[2049];
+        n = 0xFFFFu;
+        CHECK_EQ(w5500_socket_sendto(s, peer, 9999u, big, sizeof(big), &n),
+                 W5500_OK);
+        CHECK_EQ(n, 0u);
+        CHECK_EQ(g_mock.last_sent_len[0], 4u);
+    }
+
     CHECK_EQ(w5500_socket_close(s), W5500_OK);
     w5500_deinit(h);
 }
@@ -993,8 +1016,9 @@ static void test_poll_read_budget(void)
              W5500_OK);
     g_mock.bus_reads = 0u;
     CHECK_EQ(w5500_poll(h), W5500_OK);
-    /* IR/IMR/SIR burst + PHYCFGR; UDP has no passive close, so no Sn_SR read. */
-    CHECK_EQ(g_mock.bus_reads, 4u);
+    /* IR/IMR/SIR burst only: no link callback/stats, so no PHYCFGR read;
+       UDP has no passive close, so no Sn_SR read. */
+    CHECK_EQ(g_mock.bus_reads, 3u);
     CHECK_EQ(w5500_socket_close(u), W5500_OK);
 
     CHECK_EQ(w5500_socket_open(h, W5500_PROTO_TCP, 5000u, evt_cb, NULL, &t),
@@ -1002,7 +1026,7 @@ static void test_poll_read_budget(void)
     g_mock.bus_reads = 0u;
     CHECK_EQ(w5500_poll(h), W5500_OK);
     /* One extra read: Sn_SR for the passive-close fallback. */
-    CHECK_EQ(g_mock.bus_reads, 5u);
+    CHECK_EQ(g_mock.bus_reads, 4u);
     CHECK_EQ(w5500_socket_close(t), W5500_OK);
     w5500_deinit(h);
 }

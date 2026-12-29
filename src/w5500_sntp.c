@@ -28,6 +28,7 @@ struct w5500_sntp {
     uint8_t         server[4];
     uint32_t        t_last;
     uint8_t         state;
+    uint8_t         rx_ready;
     uint8_t         attempts;
 
     w5500_sntp_cb_t cb;
@@ -66,21 +67,37 @@ int w5500_sntp_parse_response(const uint8_t *pkt, uint16_t len,
     return 0;
 }
 
-static void sntp_noop_cb(w5500_socket_t sock, w5500_event_t event,
-                         w5500_result_t status, void *user_arg)
-{
-    (void)sock;
-    (void)event;
-    (void)status;
-    (void)user_arg;
-}
-
 static void sntp_finish(struct w5500_sntp *s, uint32_t unix_time,
                         w5500_result_t status)
 {
     s->state = SNTP_STATE_OFF;
     if (s->cb != NULL) {
         s->cb(s, unix_time, status, s->user);
+    }
+}
+
+static void sntp_sock_cb(w5500_socket_t sock, w5500_event_t event,
+                         w5500_result_t status, void *user_arg)
+{
+    struct w5500_sntp *s = user_arg;
+
+    (void)sock;
+    if (s == NULL) {
+        return;
+    }
+    if (event == W5500_EVENT_DATA_RECEIVED) {
+        s->rx_ready = 1u;
+        return;
+    }
+    if (event == W5500_EVENT_DISCONNECTED || event == W5500_EVENT_ERROR) {
+        w5500_result_t st = (event == W5500_EVENT_ERROR && status != W5500_OK)
+                                ? status : W5500_ERR_STATE;
+
+        s->sock = NULL; /* released by the driver */
+        s->rx_ready = 0u;
+        if (s->state == SNTP_STATE_WAITING) {
+            sntp_finish(s, 0u, st);
+        }
     }
 }
 
@@ -153,11 +170,12 @@ w5500_result_t w5500_sntp_start(w5500_sntp_t *sntp, uint32_t now_ms)
     }
     if (sntp->sock == NULL) {
         rc = w5500_socket_open(sntp->chip, W5500_PROTO_UDP, SNTP_LOCAL_PORT,
-                               sntp_noop_cb, sntp, &sntp->sock);
+                               sntp_sock_cb, sntp, &sntp->sock);
         if (rc != W5500_OK) {
             sntp->sock = NULL;
             return rc;
         }
+        sntp->rx_ready = 0u;
     }
     sntp->state = SNTP_STATE_WAITING;
     sntp->attempts = 1u;
@@ -176,7 +194,7 @@ w5500_result_t w5500_sntp_poll(w5500_sntp_t *sntp, uint32_t now_ms)
         return W5500_ERR_STATE;
     }
 
-    while (packets < 4u) {
+    while (packets < 4u && sntp->rx_ready != 0u) {
         uint16_t n = 0u;
         uint32_t unix_time = 0u;
         w5500_result_t rc = w5500_socket_recv(sntp->sock, sntp->pkt,
@@ -186,6 +204,7 @@ w5500_result_t w5500_sntp_poll(w5500_sntp_t *sntp, uint32_t now_ms)
             return rc;
         }
         if (n == 0u) {
+            sntp->rx_ready = 0u;
             break;
         }
         if (w5500_sntp_parse_response(sntp->pkt, n, &unix_time) == 0) {
@@ -217,4 +236,5 @@ void w5500_sntp_stop(w5500_sntp_t *sntp)
         sntp->sock = NULL;
     }
     sntp->state = SNTP_STATE_OFF;
+    sntp->rx_ready = 0u;
 }

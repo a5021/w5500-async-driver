@@ -344,8 +344,9 @@ static w5500_result_t w5500_sock_tx_common(w5500_socket_t sock,
     if (rc != W5500_OK) {
         return rc;
     }
-    if (free_sz == 0u) {
-        return W5500_OK; /* TX buffer full: non-blocking, nothing accepted */
+    if (free_sz == 0u ||
+        (sock->proto == W5500_Sn_MR_UDP && free_sz < len)) {
+        return W5500_OK; /* no room: non-blocking, nothing accepted */
     }
 
     chunk = (len < free_sz) ? len : free_sz;
@@ -673,9 +674,12 @@ w5500_result_t w5500_socket_set_keepalive(w5500_socket_t sock,
     if (rc != W5500_OK) {
         return rc;
     }
+    if (interval_5s > 255u) {
+        return W5500_ERR_PARAM; /* Sn_KPALVTR is an 8-bit register */
+    }
     w5500_lock(sock->owner);
-    rc = w5500_write16(sock->owner, W5500_Sn_KPALVTR,
-                       W5500_BSB_SREG(sock->id), interval_5s);
+    rc = w5500_write8(sock->owner, W5500_Sn_KPALVTR,
+                      W5500_BSB_SREG(sock->id), (uint8_t)interval_5s);
     w5500_unlock(sock->owner);
     return rc;
 }
@@ -927,9 +931,14 @@ w5500_result_t w5500_irq_pending(w5500_handle_t handle,
         return W5500_ERR_PARAM;
     }
     w5500_lock(handle);
-    rc = w5500_read8(handle, W5500_REG_IR, W5500_BSB_COMMON, ir);
-    if (rc == W5500_OK) {
-        rc = w5500_read8(handle, W5500_REG_SIR, W5500_BSB_COMMON, sir);
+    {
+        uint8_t irq[3];
+        rc = w5500_ll_read(handle, W5500_REG_IR, W5500_BSB_COMMON, irq,
+                           sizeof(irq));
+        if (rc == W5500_OK) {
+            *ir = irq[0];
+            *sir = irq[2];
+        }
     }
     w5500_unlock(handle);
     return rc;
@@ -948,11 +957,17 @@ w5500_result_t w5500_poll(w5500_handle_t handle)
     uint8_t irq[3];
     uint8_t phy = 0u;
     uint8_t link_changed = 0u;
+    uint8_t sample_link = (handle != NULL && handle->link_cb != NULL) ? 1u : 0u;
     w5500_result_t rc = W5500_OK;
 
     if (handle == NULL) {
         return W5500_ERR_PARAM;
     }
+#ifndef W5500_NO_STATS
+    if (handle->stats != NULL) {
+        sample_link = 1u;
+    }
+#endif
 
     w5500_lock(handle);
     if (w5500_ll_read(handle, W5500_REG_IR, W5500_BSB_COMMON, irq,
@@ -966,9 +981,9 @@ w5500_result_t w5500_poll(w5500_handle_t handle)
         }
     }
 
-    /* Link status is sampled only when nothing else interrupted: a busy
-       socket round must not cost an extra PHYCFGR read. */
-    if (ir == 0u && sir == 0u &&
+    /* Link status is sampled only when nothing else interrupted and someone
+       consumes it: a busy or unobserved round must not cost a PHYCFGR read. */
+    if (ir == 0u && sir == 0u && sample_link != 0u &&
         w5500_read8(handle, W5500_REG_PHYCFGR, W5500_BSB_COMMON, &phy) ==
             W5500_OK) {
         phy = (uint8_t)(phy & (W5500_PHYCFGR_LNK_ON | W5500_PHYCFGR_SPD_100 |

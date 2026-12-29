@@ -238,8 +238,8 @@ typedef struct {
     uint16_t       rx_len;
     uint16_t       tx_len;
     uint16_t       tx_off;
-    uint8_t        rx[W5500_MB_FRAME_MAX];
-    uint8_t        tx[W5500_MB_FRAME_MAX];
+    uint8_t        rx_ready;
+    uint8_t        buf[W5500_MB_FRAME_MAX]; /* request then reply */
 } mb_session_t;
 
 struct w5500_modbus_server {
@@ -328,15 +328,18 @@ static void mb_server_cb(w5500_socket_t sock, w5500_event_t event,
     if (srv == NULL || sock == NULL) {
         return;
     }
-    if (event != W5500_EVENT_DISCONNECTED && event != W5500_EVENT_ERROR) {
-        return; /* data is drained by poll() */
-    }
     for (i = 0; i < srv->max_clients; i++) {
-        if (srv->s[i].sock == sock) {
+        if (srv->s[i].sock != sock) {
+            continue;
+        }
+        if (event == W5500_EVENT_DATA_RECEIVED) {
+            srv->s[i].rx_ready = 1u;
+        } else if (event == W5500_EVENT_DISCONNECTED ||
+                   event == W5500_EVENT_ERROR) {
             /* The driver already released the handle. */
             memset(&srv->s[i], 0, sizeof(srv->s[i]));
-            break;
         }
+        break;
     }
 }
 
@@ -365,7 +368,7 @@ static void mb_server_flush(mb_session_t *s)
 {
     while (s->tx_off < s->tx_len) {
         uint16_t sent = 0u;
-        w5500_result_t rc = w5500_socket_send(s->sock, s->tx + s->tx_off,
+        w5500_result_t rc = w5500_socket_send(s->sock, s->buf + s->tx_off,
                                               (uint16_t)(s->tx_len - s->tx_off),
                                               &sent);
         if (rc == W5500_ERR_BUSY) {
@@ -385,59 +388,62 @@ static void mb_server_flush(mb_session_t *s)
     s->tx_off = 0u;
 }
 
+/* Read exactly one Modbus ADU, then reuse the same buffer for the reply. */
 static int mb_server_rx(struct w5500_modbus_server *srv, mb_session_t *s)
 {
-    /* Drain whatever the chip has, then answer every complete ADU. */
-    for (;;) {
-        uint16_t n = 0u;
-        uint16_t room = (uint16_t)(sizeof(s->rx) - s->rx_len);
-        w5500_result_t rc;
+    w5500_result_t rc;
+    uint16_t total;
+    w5500_mb_adu_t a;
+    uint16_t resp_len;
 
-        if (room == 0u) {
-            break;
-        }
-        rc = w5500_socket_recv(s->sock, s->rx + s->rx_len, room, &n);
-        if (rc != W5500_OK) {
-            mb_server_drop(srv, s);
-            return -1;
-        }
-        if (n == 0u) {
-            break;
-        }
-        s->rx_len = (uint16_t)(s->rx_len + n);
-    }
-
-    while (s->rx_len >= 8u) {
-        uint16_t mbap_len = get16(s->rx + 4);
-        uint16_t total = (uint16_t)(6u + mbap_len);
-        w5500_mb_adu_t a;
-        uint16_t resp_len;
-
-        if (mbap_len < 2u || mbap_len > 254u || total > sizeof(s->rx)) {
-            mb_server_drop(srv, s);
-            return -1;
-        }
-        if (s->rx_len < total) {
-            break; /* wait for the rest of the frame */
-        }
+    while (s->rx_ready != 0u) {
         if (s->tx_len != 0u) {
-            break; /* one outstanding reply per socket */
+            return 0; /* reply still pending: keep the buffer for TX */
         }
-        if (w5500_mb_parse_adu(s->rx, total, &a) != 0) {
+
+        for (;;) {
+            uint16_t n = 0u;
+            uint16_t room;
+            uint16_t mbap_len;
+
+            if (s->rx_len < 6u) {
+                room = (uint16_t)(6u - s->rx_len);
+            } else {
+                mbap_len = get16(s->buf + 4);
+                if (mbap_len < 2u || mbap_len > 254u) {
+                    mb_server_drop(srv, s);
+                    return -1;
+                }
+                total = (uint16_t)(6u + mbap_len);
+                if (s->rx_len < total) {
+                    room = (uint16_t)(total - s->rx_len);
+                } else {
+                    break; /* complete ADU */
+                }
+            }
+            rc = w5500_socket_recv(s->sock, s->buf + s->rx_len, room, &n);
+            if (rc != W5500_OK) {
+                mb_server_drop(srv, s);
+                return -1;
+            }
+            if (n == 0u) {
+                s->rx_ready = 0u;
+                return 0; /* wait for the rest of the frame */
+            }
+            s->rx_len = (uint16_t)(s->rx_len + n);
+        }
+
+        total = (uint16_t)(6u + get16(s->buf + 4));
+        if (w5500_mb_parse_adu(s->buf, total, &a) != 0) {
             mb_server_drop(srv, s);
             return -1;
         }
-        resp_len = mb_server_dispatch(srv, &a, s->tx);
-        memmove(s->rx, s->rx + total, (size_t)(s->rx_len - total));
-        s->rx_len = (uint16_t)(s->rx_len - total);
-        if (resp_len == 0u) {
-            continue;
-        }
-        s->tx_len = resp_len;
-        s->tx_off = 0u;
-        mb_server_flush(s);
-        if (s->tx_len != 0u) {
-            break; /* backpressure: finish on the next poll */
+        resp_len = mb_server_dispatch(srv, &a, s->buf);
+        s->rx_len = 0u;
+        if (resp_len != 0u) {
+            s->tx_len = resp_len;
+            s->tx_off = 0u;
+            mb_server_flush(s);
         }
     }
     return 0;
@@ -562,6 +568,7 @@ struct w5500_modbus_client {
     void               *user;
 
     uint8_t             state;
+    uint8_t             rx_ready;
     uint8_t             unit;
     uint8_t             fc;
     uint8_t             resent;
@@ -584,6 +591,7 @@ static void mb_client_finish(struct w5500_modbus_client *cli,
                              w5500_result_t status, uint16_t count)
 {
     cli->state = MB_CLIENT_OFF;
+    cli->rx_ready = 0u;
     if (cli->sock != NULL) {
         (void)w5500_socket_close(cli->sock);
         cli->sock = NULL;
@@ -609,6 +617,9 @@ static void mb_client_cb(w5500_socket_t sock, w5500_event_t event,
         if (cli->state == MB_CLIENT_CONNECT) {
             cli->state = MB_CLIENT_SEND;
         }
+        break;
+    case W5500_EVENT_DATA_RECEIVED:
+        cli->rx_ready = 1u;
         break;
     case W5500_EVENT_ERROR:
         cli->sock = NULL; /* released by the driver */
@@ -669,6 +680,7 @@ static w5500_result_t mb_client_begin(struct w5500_modbus_client *cli,
     cli->txid_counter++;
     cli->txid = cli->txid_counter;
     cli->rx_len = 0u;
+    cli->rx_ready = 0u;
     cli->resent = 0u;
     cli->t_last = now_ms;
 
@@ -906,25 +918,27 @@ w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
         return W5500_OK;
     }
 
-    /* MB_CLIENT_AWAIT: collect the reply. */
-    for (;;) {
-        uint16_t n = 0u;
-        uint16_t room = (uint16_t)(sizeof(cli->pkt) - cli->rx_len);
-        w5500_result_t rc;
+    /* MB_CLIENT_AWAIT: collect the reply when the driver signalled data. */
+    if (cli->rx_ready != 0u) {
+        for (;;) {
+            uint16_t n = 0u;
+            uint16_t room = (uint16_t)(sizeof(cli->pkt) - cli->rx_len);
+            w5500_result_t rc;
 
-        if (room == 0u) {
-            mb_client_finish(cli, W5500_ERR_STATE, 0u);
-            return W5500_OK;
+            if (room == 0u) {
+                break; /* parse/trim a full buffer before failing */
+            }
+            rc = w5500_socket_recv(cli->sock, cli->pkt + cli->rx_len, room, &n);
+            if (rc != W5500_OK) {
+                mb_client_finish(cli, W5500_ERR_STATE, 0u);
+                return W5500_OK;
+            }
+            if (n == 0u) {
+                cli->rx_ready = 0u;
+                break;
+            }
+            cli->rx_len = (uint16_t)(cli->rx_len + n);
         }
-        rc = w5500_socket_recv(cli->sock, cli->pkt + cli->rx_len, room, &n);
-        if (rc != W5500_OK) {
-            mb_client_finish(cli, W5500_ERR_STATE, 0u);
-            return W5500_OK;
-        }
-        if (n == 0u) {
-            break;
-        }
-        cli->rx_len = (uint16_t)(cli->rx_len + n);
     }
 
     if (cli->rx_len >= 8u) {
@@ -933,6 +947,10 @@ w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
 
         if (parsed < 0) {
             mb_client_finish(cli, W5500_ERR_STATE, 0u);
+            return W5500_OK;
+        }
+        if (parsed == 0 && cli->rx_len == sizeof(cli->pkt)) {
+            mb_client_finish(cli, W5500_ERR_STATE, 0u); /* stale tail overflow */
             return W5500_OK;
         }
         if (parsed > 0) {
@@ -953,6 +971,7 @@ w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
                     cli->result[i] = get16(a.data + 2u * i);
                 }
                 cli->state = MB_CLIENT_OFF;
+                cli->rx_ready = 0u;
                 if (cli->sock != NULL) {
                     (void)w5500_socket_close(cli->sock);
                     cli->sock = NULL;
@@ -1001,4 +1020,5 @@ void w5500_modbus_client_stop(w5500_modbus_client_t *cli)
         cli->sock = NULL;
     }
     cli->state = MB_CLIENT_OFF;
+    cli->rx_ready = 0u;
 }

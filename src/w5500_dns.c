@@ -48,6 +48,7 @@ struct w5500_dns {
 
     uint32_t        t_last;
     uint8_t         state;
+    uint8_t         rx_ready;
     uint8_t         attempts;
 #ifndef W5500_DNS_NO_CACHE
     uint8_t         cache_on;
@@ -132,23 +133,14 @@ static int dns_skip_name(const uint8_t *pkt, uint16_t len, uint16_t *off)
     return -1;
 }
 
-/** Decode a (possibly compressed) name into a lowercase dotted string. */
-static int dns_decode_name(const uint8_t *pkt, uint16_t len, uint16_t off,
-                           char *out, size_t cap, uint16_t *end_off)
+/* Read the next label of a (possibly compressed) wire name. */
+static int dns_label_at(const uint8_t *pkt, uint16_t len, uint16_t *off,
+                        const uint8_t **data, uint8_t *dlen, unsigned *jumps)
 {
-    uint16_t o = off;
-    uint16_t jumps = 0u;
-    uint16_t labels = 0u;
-    size_t n = 0u;
-    int followed = 0;
+    uint16_t o = *off;
 
-    if (pkt == NULL || out == NULL || end_off == NULL || cap == 0u) {
-        return -1;
-    }
-    out[0] = '\0';
     for (;;) {
         uint8_t l;
-        uint16_t i;
 
         if ((uint32_t)o >= (uint32_t)len) {
             return -1;
@@ -161,54 +153,147 @@ static int dns_decode_name(const uint8_t *pkt, uint16_t len, uint16_t off,
             }
             target = (uint16_t)((((uint16_t)(l & 0x3Fu)) << 8) |
                                 pkt[o + 1u]);
-            if ((uint32_t)target >= (uint32_t)len) {
-                return -1;
-            }
-            if (!followed) {
-                *end_off = (uint16_t)(o + 2u);
-            }
-            if (++jumps > 16u) {
+            if ((uint32_t)target >= (uint32_t)len || ++(*jumps) > 16u) {
                 return -1;
             }
             o = target;
-            followed = 1;
             continue;
         }
         if ((l & 0xC0u) != 0u) {
             return -1;
         }
-        o = (uint16_t)(o + 1u);
+        o++;
         if (l == 0u) {
-            if (!followed) {
-                *end_off = o;
-            }
-            out[n] = '\0';
+            *data = NULL;
+            *dlen = 0u;
+            *off = o;
             return 0;
         }
         if ((uint32_t)o + (uint32_t)l > (uint32_t)len) {
             return -1;
         }
-        if (n > 0u) {
-            if (n + 1u >= cap) {
-                return -1;
-            }
-            out[n++] = '.';
-        }
-        if (n + (size_t)l >= cap) {
+        *data = pkt + o;
+        *dlen = l;
+        *off = (uint16_t)(o + l);
+        return 0;
+    }
+}
+
+static int dns_wire_valid(const uint8_t *pkt, uint16_t len, uint16_t off)
+{
+    unsigned jumps = 0u;
+    unsigned labels = 0u;
+    const uint8_t *d;
+    uint8_t l;
+
+    for (;;) {
+        if (dns_label_at(pkt, len, &off, &d, &l, &jumps) != 0) {
             return -1;
         }
-        for (i = 0u; i < (uint16_t)l; i++) {
-            uint8_t c = pkt[o + i];
-            out[n++] = (c >= (uint8_t)'A' && c <= (uint8_t)'Z')
-                           ? (char)(c + 32u) : (char)c;
+        if (l == 0u) {
+            return 0;
         }
-        o = (uint16_t)(o + l);
         if (++labels > 128u) {
             return -1;
         }
     }
 }
 
+static int dns_wire_eq(const uint8_t *pkt, uint16_t len, uint16_t off_a,
+                       uint16_t off_b)
+{
+    unsigned ja = 0u;
+    unsigned jb = 0u;
+    unsigned labels = 0u;
+
+    for (;;) {
+        const uint8_t *da;
+        const uint8_t *db;
+        uint8_t la;
+        uint8_t lb;
+        uint8_t i;
+
+        if (dns_label_at(pkt, len, &off_a, &da, &la, &ja) != 0 ||
+            dns_label_at(pkt, len, &off_b, &db, &lb, &jb) != 0) {
+            return -1;
+        }
+        if (la != lb) {
+            return 0;
+        }
+        if (la == 0u) {
+            return 1;
+        }
+        for (i = 0u; i < la; i++) {
+            uint8_t ca = da[i];
+            uint8_t cb = db[i];
+            if (ca >= (uint8_t)'A' && ca <= (uint8_t)'Z') {
+                ca = (uint8_t)(ca + 32u);
+            }
+            if (cb >= (uint8_t)'A' && cb <= (uint8_t)'Z') {
+                cb = (uint8_t)(cb + 32u);
+            }
+            if (ca != cb) {
+                return 0;
+            }
+        }
+        if (++labels > 128u) {
+            return -1;
+        }
+    }
+}
+
+static int dns_wire_eq_str(const uint8_t *pkt, uint16_t len, uint16_t off,
+                           const char *name)
+{
+    unsigned jumps = 0u;
+    unsigned labels = 0u;
+    const char *s = name;
+
+    for (;;) {
+        const uint8_t *d;
+        uint8_t l;
+        uint8_t i;
+
+        if (dns_label_at(pkt, len, &off, &d, &l, &jumps) != 0) {
+            return -1;
+        }
+        if (l == 0u) {
+            return (*s == '\0') ? 1 : 0;
+        }
+        if (*s == '\0') {
+            return 0;
+        }
+        for (i = 0u; i < l; i++) {
+            uint8_t ca = d[i];
+            uint8_t cb = (uint8_t)*s;
+            if (ca >= (uint8_t)'A' && ca <= (uint8_t)'Z') {
+                ca = (uint8_t)(ca + 32u);
+            }
+            if (cb >= (uint8_t)'A' && cb <= (uint8_t)'Z') {
+                cb = (uint8_t)(cb + 32u);
+            }
+            if (ca != cb) {
+                return 0;
+            }
+            s++;
+        }
+        if (*s == '\0') {
+            continue; /* wire name may still end or have more labels */
+        }
+        if (*s != '.') {
+            return 0;
+        }
+        s++;
+        if (*s == '\0') {
+            return 0; /* trailing dot is not part of a dotted host name */
+        }
+        if (++labels > 128u) {
+            return -1;
+        }
+    }
+}
+
+#ifndef W5500_DNS_NO_CACHE
 static int dns_name_eq(const char *a, const char *b)
 {
     size_t i;
@@ -231,18 +316,19 @@ static int dns_name_eq(const char *a, const char *b)
     }
     return a[i] == '\0' && b[i] == '\0';
 }
+#endif
 
 int w5500_dns_parse_response_ex(const uint8_t *pkt, uint16_t len, uint16_t qid,
                                 const char *wanted, w5500_dns_addr_t *addrs,
                                 uint8_t max_addrs, uint8_t *count)
 {
-    char     want[DNS_NAME_MAX];
-    char     owner[DNS_NAME_MAX];
     uint16_t flags;
     uint16_t qdcount;
     uint16_t ancount;
     uint16_t off;
     uint16_t i;
+    uint16_t target_off = 0u;
+    uint8_t  have_target = 0u;
     uint8_t  found = 0u;
 
     if (pkt == NULL || addrs == NULL || count == NULL || max_addrs == 0u ||
@@ -260,11 +346,8 @@ int w5500_dns_parse_response_ex(const uint8_t *pkt, uint16_t len, uint16_t qid,
     qdcount = (uint16_t)(((uint16_t)pkt[4] << 8) | pkt[5]);
     ancount = (uint16_t)(((uint16_t)pkt[6] << 8) | pkt[7]);
 
-    if (wanted != NULL && strlen(wanted) >= sizeof(want)) {
+    if (wanted != NULL && strlen(wanted) >= DNS_NAME_MAX) {
         return -1;
-    }
-    if (wanted != NULL) {
-        strcpy(want, wanted);
     }
 
     off = DNS_HEADER_LEN;
@@ -277,17 +360,18 @@ int w5500_dns_parse_response_ex(const uint8_t *pkt, uint16_t len, uint16_t qid,
     }
 
     for (i = 0u; i < ancount; i++) {
+        uint16_t owner_off = off;
         uint16_t rtype;
         uint16_t cls;
         uint32_t ttl;
         uint16_t rdlen;
         uint16_t rdata;
-        uint16_t end;
+        int match;
 
-        if (dns_decode_name(pkt, len, off, owner, sizeof(owner), &end) != 0) {
+        if (dns_skip_name(pkt, len, &off) != 0 ||
+            dns_wire_valid(pkt, len, owner_off) != 0) {
             return -1;
         }
-        off = end;
         if ((uint32_t)off + 10u > (uint32_t)len) {
             return -1;
         }
@@ -307,15 +391,26 @@ int w5500_dns_parse_response_ex(const uint8_t *pkt, uint16_t len, uint16_t qid,
         if (cls != 1u) {
             continue;
         }
+        if (wanted == NULL) {
+            match = 1;
+        } else if (have_target != 0u) {
+            match = dns_wire_eq(pkt, len, owner_off, target_off);
+        } else {
+            match = dns_wire_eq_str(pkt, len, owner_off, wanted);
+        }
+        if (match < 0) {
+            return -1;
+        }
         if (rtype == 5u) { /* CNAME */
-            if (wanted == NULL || dns_name_eq(owner, want)) {
-                if (dns_decode_name(pkt, len, rdata, want, sizeof(want),
-                                    &end) != 0) {
+            if (match != 0) {
+                if (dns_wire_valid(pkt, len, rdata) != 0) {
                     return -1;
                 }
+                target_off = rdata;
+                have_target = 1u;
             }
         } else if (rtype == 1u && rdlen == 4u) { /* A */
-            if (wanted == NULL || dns_name_eq(owner, want)) {
+            if (match != 0) {
                 if (found < max_addrs) {
                     memcpy(addrs[found].ip, pkt + rdata, 4u);
                     addrs[found].ttl_s = ttl;
@@ -378,15 +473,6 @@ static uint16_t dns_build_query(struct w5500_dns *d)
     return off;
 }
 
-static void dns_noop_cb(w5500_socket_t sock, w5500_event_t event,
-                        w5500_result_t status, void *user_arg)
-{
-    (void)sock;
-    (void)event;
-    (void)status;
-    (void)user_arg;
-}
-
 static void dns_finish(struct w5500_dns *d, const w5500_dns_addr_t *addrs,
                        uint8_t count, w5500_result_t status)
 {
@@ -400,6 +486,31 @@ static void dns_finish(struct w5500_dns *d, const w5500_dns_addr_t *addrs,
         d->multi_cb(d, (count > 0u) ? addrs : NULL, count, status, d->user);
     } else if (d->cb != NULL) {
         d->cb(d, (count > 0u) ? addrs[0].ip : zero, status, d->user);
+    }
+}
+
+static void dns_sock_cb(w5500_socket_t sock, w5500_event_t event,
+                        w5500_result_t status, void *user_arg)
+{
+    struct w5500_dns *d = user_arg;
+
+    (void)sock;
+    if (d == NULL) {
+        return;
+    }
+    if (event == W5500_EVENT_DATA_RECEIVED) {
+        d->rx_ready = 1u;
+        return;
+    }
+    if (event == W5500_EVENT_DISCONNECTED || event == W5500_EVENT_ERROR) {
+        w5500_result_t st = (event == W5500_EVENT_ERROR && status != W5500_OK)
+                                ? status : W5500_ERR_STATE;
+
+        d->sock = NULL; /* released by the driver */
+        d->rx_ready = 0u;
+        if (d->state == DNS_STATE_WAITING) {
+            dns_finish(d, NULL, 0u, st);
+        }
     }
 }
 
@@ -441,8 +552,18 @@ static void dns_cache_put(struct w5500_dns *d,
     if (i == count) {
         return;
     }
-    e = &d->cache[d->cache_slot];
-    d->cache_slot = (uint8_t)((d->cache_slot + 1u) % DNS_CACHE_SLOTS);
+    e = NULL;
+    for (i = 0u; i < DNS_CACHE_SLOTS; i++) {
+        if (d->cache[i].used != 0u &&
+            dns_name_eq(d->cache[i].name, d->name)) {
+            e = &d->cache[i];
+            break;
+        }
+    }
+    if (e == NULL) {
+        e = &d->cache[d->cache_slot];
+        d->cache_slot = (uint8_t)((d->cache_slot + 1u) % DNS_CACHE_SLOTS);
+    }
     memset(e, 0, sizeof(*e));
     strcpy(e->name, d->name);
     for (i = 0u; i < count; i++) {
@@ -639,11 +760,12 @@ w5500_result_t w5500_dns_start(w5500_dns_t *dns, const char *name,
 
     if (dns->sock == NULL) {
         rc = w5500_socket_open(dns->chip, W5500_PROTO_UDP, DNS_LOCAL_PORT,
-                               dns_noop_cb, dns, &dns->sock);
+                               dns_sock_cb, dns, &dns->sock);
         if (rc != W5500_OK) {
             dns->sock = NULL;
             return rc;
         }
+        dns->rx_ready = 0u;
     }
 
     dns->qid_counter = dns->qid_counter * 1664525u + 1013904223u;
@@ -678,7 +800,7 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
     }
 #endif
 
-    while (packets < 4u) {
+    while (packets < 4u && dns->rx_ready != 0u) {
         uint16_t n = 0u;
         w5500_result_t rc = w5500_socket_recv(dns->sock, dns->pkt,
                                               (uint16_t)sizeof(dns->pkt), &n);
@@ -686,6 +808,7 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
             return rc;
         }
         if (n == 0u) {
+            dns->rx_ready = 0u;
             break;
         }
         if (n >= DNS_HEADER_LEN &&
@@ -750,6 +873,7 @@ void w5500_dns_stop(w5500_dns_t *dns)
         dns->sock = NULL;
     }
     dns->state = DNS_STATE_OFF;
+    dns->rx_ready = 0u;
 #ifndef W5500_DNS_NO_CACHE
     dns->from_cache = 0u;
 #endif

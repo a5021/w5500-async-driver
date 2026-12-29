@@ -77,7 +77,9 @@ as delivered, clears the guard and emits `SEND_DONE` itself.
 
 Ordering rule: call `w5500_poll()` before the protocol polls
 (`w5500_dhcp_poll()`, ...) in the same iteration, so pending `SEND_DONE`
-events are consumed before a protocol tries to transmit again.
+events are consumed before a protocol tries to transmit again. Protocol
+modules only read a socket after `w5500_poll()` has delivered its
+`DATA_RECEIVED` event, so an idle protocol poll performs no SPI read.
 
 ## Locking contract
 
@@ -96,9 +98,11 @@ events are consumed before a protocol tries to transmit again.
 - **Zero-copy both ways**: `send`/`sendto` write user memory straight into
   the chip TX buffer, `recv`/`recvfrom` read chip RX memory straight into the
   application buffer.
-- **Partial sends**: `send` accepts at most the free TX space and reports it
-  in `*sent`. A full TX buffer is not an error: it returns `W5500_OK` with
-  `*sent == 0`; retry later.
+- **Partial sends**: TCP `send` accepts at most the free TX space and reports
+  it in `*sent`. A full TX buffer is not an error: it returns `W5500_OK` with
+  `*sent == 0`; retry later. UDP `sendto` is all-or-nothing: if the free TX
+  space is smaller than the datagram it returns `W5500_OK` with `*sent == 0`
+  and sends nothing.
 - **One SEND in flight per socket**: a second `send` before `SEND_DONE`
   returns `W5500_ERR_BUSY` with `*sent == 0`. Sending again from the
   `SEND_DONE` callback is the intended pattern.
@@ -151,7 +155,7 @@ itself never sleeps and never waits for the chip beyond the command timeout.
   `_init(&ptr, mem, size, ...)` that stores all state, packet buffers and
   results inside that block. On 64-bit hosts: DHCP 664 B, DNS 1520 B with
   cache (832 B with `W5500_DNS_NO_CACHE`), SNTP 96 B, Modbus client 576 B,
-  MQTT 1144 B, Modbus server 576 B per listener (2184 B for four, see
+  MQTT 1144 B, Modbus server 320 B per listener (1160 B for four, see
   `w5500_modbus_server_size_for()`).
 - Nothing is reference-counted; lifetime is the caller's responsibility.
 

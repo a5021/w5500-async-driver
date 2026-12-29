@@ -209,6 +209,7 @@ static void test_dhcp_flow(void)
     /* OFFER -> client must answer with REQUEST (option 53 == 3). */
     len = build_reply(reply, 2u, xid, bcast_lease_ip, mask, gw, dns, 120u, srv);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, now), W5500_OK);
     CHECK_EQ(g_mock.last_sent[0][240], 53);
     CHECK_EQ(g_mock.last_sent[0][242], 3);
@@ -219,6 +220,7 @@ static void test_dhcp_flow(void)
     /* ACK -> BOUND, chip reconfigured, lease readable. */
     len = build_reply(reply, 5u, xid, bcast_lease_ip, mask, gw, dns, 120u, srv);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, now), W5500_OK);
     CHECK_EQ(g_dhcp_events, 1u);
     CHECK_EQ(g_dhcp_last, W5500_DHCP_EVENT_BOUND);
@@ -241,6 +243,7 @@ static void test_dhcp_flow(void)
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_reply(reply, 5u, xid, bcast_lease_ip, mask, gw, dns, 120u, srv);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, now), W5500_OK);
     CHECK_EQ(g_dhcp_events, 2u);
     CHECK_EQ(g_dhcp_last, W5500_DHCP_EVENT_RENEWED);
@@ -358,10 +361,12 @@ static void test_dhcp_renew_unicast_and_nak(void)
     /* DISCOVER -> OFFER -> REQUEST -> ACK. */
     len = build_reply(reply, 2u, xid, ip, mask, gw, dns_srv, 120u, gw);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, now), W5500_OK);
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_reply(reply, 5u, xid, ip, mask, gw, dns_srv, 120u, gw);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, now), W5500_OK);
     CHECK_EQ(g_dhcp_events, 1u);
 
@@ -414,10 +419,12 @@ static void test_dhcp_expiry_clears_lease(void)
 
     len = build_reply(reply, 2u, xid, ip, mask, gw, dns, 120u, gw);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_reply(reply, 5u, xid, ip, mask, gw, dns, 120u, gw);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_dhcp_events, 1u);
     CHECK_EQ(w5500_get_ip(h, got), W5500_OK);
@@ -468,17 +475,20 @@ static void test_dhcp_reply_validation(void)
     /* OFFER with an all-zero server id is ignored. */
     len = build_reply(reply, 2u, xid, ip, mask, gw, dns, 120u, zero_srv);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_mock.last_sent[0][242], 1u); /* still DISCOVER */
 
     len = build_reply(reply, 2u, xid, ip, mask, gw, dns, 120u, gw);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_mock.last_sent[0][242], 3u); /* REQUEST */
     CHECK_EQ(w5500_poll(h), W5500_OK);
 
     len = build_reply(reply, 5u, xid, ip, mask, gw, dns, 120u, gw);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_dhcp_events, 1u);
 
@@ -488,11 +498,13 @@ static void test_dhcp_reply_validation(void)
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_reply(reply, 5u, xid, ip, mask, gw, dns, 120u, bad_srv);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, 60000u), W5500_OK);
     CHECK_EQ(g_dhcp_events, 1u);
 
     len = build_reply(reply, 5u, xid, ip, mask, gw, dns, 120u, gw);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, 60000u), W5500_OK);
     CHECK_EQ(g_dhcp_events, 2u);
     CHECK_EQ(g_dhcp_last, W5500_DHCP_EVENT_RENEWED);
@@ -524,11 +536,13 @@ static void test_dhcp_nak_and_timeout(void)
     /* OFFER, then a NAK while REQUESTING -> back to DISCOVER. */
     len = build_reply(reply, 2u, xid, ip, NULL, NULL, NULL, 0u, srv);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, now), W5500_OK);
     CHECK_EQ(w5500_poll(h), W5500_OK);
 
     len = build_reply(reply, 6u, xid, NULL, NULL, NULL, NULL, 0u, srv);
     mock_w5500_inject_rx(0, reply, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dhcp_poll(d, now), W5500_OK);
     CHECK_EQ(g_mock.last_sent[0][242], 1); /* DISCOVER again */
     memcpy(xid, g_mock.last_sent[0] + 4, 4u);
@@ -671,6 +685,7 @@ static void test_dns_query_and_answer(void)
 
     len = build_dns_answer(pkt, qid, 0u, 1u, answer);
     mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_dns_results, 1u);
     CHECK_EQ(g_dns_status, W5500_OK);
@@ -683,6 +698,7 @@ static void test_dns_query_and_answer(void)
     CHECK_EQ(w5500_poll(h), W5500_OK);
     len = build_dns_answer(pkt, qid, 3u, 0u, answer);
     mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_dns_poll(d, 0u), W5500_OK);
     CHECK_EQ(g_dns_results, 2u);
     CHECK_EQ(g_dns_status, W5500_ERR_STATE);
@@ -795,6 +811,7 @@ static void test_sntp_flow(void)
 
     build_sntp_reply(pkt, 1700000000u);
     mock_w5500_inject_rx(0, pkt, sizeof(pkt));
+    CHECK_EQ(w5500_poll(h), W5500_OK);
     CHECK_EQ(w5500_sntp_poll(s, 0u), W5500_OK);
     CHECK_EQ(g_sntp_results, 1u);
     CHECK_EQ(g_sntp_status, W5500_OK);
@@ -811,6 +828,54 @@ static void test_sntp_flow(void)
     CHECK_EQ(g_sntp_status, W5500_ERR_TIMEOUT);
 
     w5500_sntp_stop(s);
+    w5500_deinit(h);
+    CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
+}
+
+/* A driver-released socket (chip TIMEOUT) must clear the module's socket
+   pointer and finish the request once, rather than leaving a stale handle. */
+static void test_protocol_socket_loss(void)
+{
+    static uint8_t dhcp_mem[4096];
+    static uint8_t dns_mem[4096];
+    static uint8_t sntp_mem[1024];
+    w5500_handle_t h = fixture_open();
+    w5500_dhcp_t *d = NULL;
+    w5500_dns_t *dns = NULL;
+    w5500_sntp_t *s = NULL;
+    uint8_t mac[6] = {0x02, 1, 2, 3, 4, 5};
+    static const uint8_t server[4] = {10, 0, 0, 1};
+
+    g_dhcp_events = 0u;
+    CHECK_EQ(w5500_dhcp_init(&d, dhcp_mem, sizeof(dhcp_mem), h, mac,
+                             dhcp_cb, NULL), W5500_OK);
+    CHECK_EQ(w5500_dhcp_start(d, 0u), W5500_OK);
+    g_mock.sreg[0][W5500_Sn_IR] |= W5500_Sn_IR_TIMEOUT;
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    CHECK_EQ(g_dhcp_events, 1u);
+    CHECK_EQ(g_dhcp_last, W5500_DHCP_EVENT_FAILED);
+    CHECK_EQ(w5500_dhcp_poll(d, 1u), W5500_ERR_STATE);
+
+    g_dns_results = 0u;
+    CHECK_EQ(w5500_dns_init(&dns, dns_mem, sizeof(dns_mem), h, server,
+                            dns_cb, NULL), W5500_OK);
+    CHECK_EQ(w5500_dns_start(dns, "example.com", 0u), W5500_OK);
+    g_mock.sreg[0][W5500_Sn_IR] |= W5500_Sn_IR_TIMEOUT;
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    CHECK_EQ(g_dns_results, 1u);
+    CHECK_EQ(g_dns_status, W5500_ERR_TIMEOUT);
+    CHECK_EQ(w5500_dns_poll(dns, 1u), W5500_ERR_STATE);
+
+    g_sntp_results = 0u;
+    CHECK_EQ(w5500_sntp_init(&s, sntp_mem, sizeof(sntp_mem), h, server,
+                             sntp_cb, NULL), W5500_OK);
+    CHECK_EQ(w5500_sntp_start(s, 0u), W5500_OK);
+    g_mock.sreg[0][W5500_Sn_IR] |= W5500_Sn_IR_TIMEOUT;
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    CHECK_EQ(g_sntp_results, 1u);
+    CHECK_EQ(g_sntp_status, W5500_ERR_TIMEOUT);
+    CHECK_EQ(w5500_sntp_poll(s, 1u), W5500_ERR_STATE);
+
     w5500_deinit(h);
     CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
 }
@@ -912,6 +977,7 @@ int main(void)
     test_dns_timeout();
     test_sntp_parse();
     test_sntp_flow();
+    test_protocol_socket_loss();
     test_storage_alignment();
 
     if (g_failures == 0) {

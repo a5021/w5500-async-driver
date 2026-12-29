@@ -143,13 +143,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         default:
             abort();
         }
+        /* Events first (documented order), then the normal service call. */
+        (void)w5500_poll(h);
         {
             w5500_result_t rc = w5500_sntp_poll(g_client, now);
             if (rc != W5500_OK && rc != W5500_ERR_STATE) {
                 abort();
             }
         }
-        (void)w5500_poll(h); /* clear SEND_DONE for the next transmit */
     }
 
 done:

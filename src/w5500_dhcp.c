@@ -53,6 +53,7 @@ struct w5500_dhcp {
     uint32_t         lease_ms;
 
     uint8_t          state;
+    uint8_t          rx_ready;
     uint8_t          attempts;
 
     uint8_t          ip[4];
@@ -261,16 +262,8 @@ static w5500_result_t dhcp_transmit(struct w5500_dhcp *d, uint16_t len,
 {
     static const uint8_t broadcast[4] = {255u, 255u, 255u, 255u};
     uint16_t sent = 0u;
-    uint16_t free_sz = 0u;
     w5500_result_t rc;
 
-    rc = w5500_socket_tx_free(d->sock, &free_sz);
-    if (rc != W5500_OK) {
-        return rc;
-    }
-    if (free_sz < len) {
-        return W5500_ERR_BUSY; /* retry when the TX buffer drains */
-    }
     rc = w5500_socket_sendto(d->sock,
                              (dest != NULL) ? dest : broadcast,
                              DHCP_SERVER_PORT, d->pkt, len, &sent);
@@ -278,18 +271,34 @@ static w5500_result_t dhcp_transmit(struct w5500_dhcp *d, uint16_t len,
         return rc;
     }
     if (sent != len) {
-        return W5500_ERR_BUSY;
+        return W5500_ERR_BUSY; /* retry when the TX buffer drains */
     }
     return W5500_OK;
 }
 
-static void dhcp_noop_cb(w5500_socket_t sock, w5500_event_t event,
+static void dhcp_fail(struct w5500_dhcp *d);
+
+static void dhcp_sock_cb(w5500_socket_t sock, w5500_event_t event,
                          w5500_result_t status, void *user_arg)
 {
+    struct w5500_dhcp *d = user_arg;
+
     (void)sock;
-    (void)event;
     (void)status;
-    (void)user_arg;
+    if (d == NULL) {
+        return;
+    }
+    if (event == W5500_EVENT_DATA_RECEIVED) {
+        d->rx_ready = 1u;
+        return;
+    }
+    if (event == W5500_EVENT_DISCONNECTED || event == W5500_EVENT_ERROR) {
+        d->sock = NULL; /* released by the driver */
+        d->rx_ready = 0u;
+        if (d->state != DHCP_STATE_OFF) {
+            dhcp_fail(d);
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -432,20 +441,24 @@ w5500_result_t w5500_dhcp_poll(w5500_dhcp_t *dhcp, uint32_t now_ms)
     }
 
     /* Drain a few replies per call so a burst cannot starve the caller. */
-    while (packets < 4u) {
-        uint16_t n = 0u;
-        w5500_result_t rc = w5500_socket_recv(dhcp->sock, dhcp->pkt,
-                                              (uint16_t)sizeof(dhcp->pkt), &n);
-        if (rc != W5500_OK) {
-            return rc;
-        }
-        if (n == 0u) {
-            break;
-        }
-        dhcp_handle_reply(dhcp, dhcp->pkt, n, now_ms);
-        packets++;
-        if (dhcp->state == DHCP_STATE_OFF) {
-            return W5500_OK;
+    if (dhcp->rx_ready != 0u) {
+        while (packets < 4u) {
+            uint16_t n = 0u;
+            w5500_result_t rc = w5500_socket_recv(dhcp->sock, dhcp->pkt,
+                                                  (uint16_t)sizeof(dhcp->pkt),
+                                                  &n);
+            if (rc != W5500_OK) {
+                return rc;
+            }
+            if (n == 0u) {
+                dhcp->rx_ready = 0u;
+                break;
+            }
+            dhcp_handle_reply(dhcp, dhcp->pkt, n, now_ms);
+            packets++;
+            if (dhcp->state == DHCP_STATE_OFF) {
+                return W5500_OK;
+            }
         }
     }
 
@@ -564,7 +577,7 @@ w5500_result_t w5500_dhcp_start(w5500_dhcp_t *dhcp, uint32_t now_ms)
     }
 
     rc = w5500_socket_open(dhcp->chip, W5500_PROTO_UDP, DHCP_CLIENT_PORT,
-                           dhcp_noop_cb, dhcp, &dhcp->sock);
+                           dhcp_sock_cb, dhcp, &dhcp->sock);
     if (rc != W5500_OK) {
         dhcp->sock = NULL;
         return rc;
@@ -572,6 +585,7 @@ w5500_result_t w5500_dhcp_start(w5500_dhcp_t *dhcp, uint32_t now_ms)
 
     dhcp->xid_seed = dhcp_next_xid(dhcp);
     dhcp->state = DHCP_STATE_SELECTING;
+    dhcp->rx_ready = 0u;
     dhcp->t_last = now_ms;
     dhcp->attempts = 0u;
 
@@ -598,6 +612,7 @@ void w5500_dhcp_stop(w5500_dhcp_t *dhcp)
         dhcp->sock = NULL;
     }
     dhcp->state = DHCP_STATE_OFF;
+    dhcp->rx_ready = 0u;
 }
 
 w5500_result_t w5500_dhcp_get_config(const w5500_dhcp_t *dhcp,

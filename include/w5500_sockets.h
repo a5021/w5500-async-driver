@@ -127,7 +127,12 @@ w5500_result_t w5500_socket_send(w5500_socket_t sock,
                                  uint16_t len,
                                  uint16_t *sent);
 
-/** UDP send to an explicit destination (sets Sn_DIPR/Sn_DPORT, then SEND). */
+/**
+ * UDP send to an explicit destination (sets Sn_DIPR/Sn_DPORT, then SEND).
+ *
+ * A datagram is sent whole or not at all: if free TX space is smaller than
+ * @p len, returns W5500_OK with *sent == 0 and no SEND is issued.
+ */
 w5500_result_t w5500_socket_sendto(w5500_socket_t sock,
                                    const uint8_t ip[4],
                                    uint16_t port,
@@ -172,8 +177,9 @@ w5500_result_t w5500_socket_get_peer(w5500_socket_t sock,
                                      uint16_t *port);
 
 /**
- * @brief Enable the TCP keep-alive timer (Sn_KPALVTR, unit = 5 s).
- * @param interval_5s  0 disables auto keep-alive.
+ * @brief Enable the TCP keep-alive timer (Sn_KPALVTR, 8-bit, unit = 5 s).
+ * @param interval_5s  0 disables auto keep-alive; values above 255 are
+ *                     rejected with W5500_ERR_PARAM.
  */
 w5500_result_t w5500_socket_set_keepalive(w5500_socket_t sock,
                                           uint16_t interval_5s);

@@ -29,7 +29,7 @@ versioning: [Semantic Versioning](https://semver.org/).
   - SNTP client uses one packet buffer; the fixed request is rebuilt per
     send: `w5500_sntp_size()` 144 -> 96 B on 64-bit.
   - `w5500_modbus_server_size_for(max_clients)`: server storage is sized to
-    the configured listener count (576 B for 1, 2184 B for 4 on 64-bit);
+    the configured listener count (320 B for 1, 1160 B for 4 on 64-bit);
     `w5500_modbus_server_init` checks only the required bytes, and
     `w5500_modbus_server_size()` stays the size for four.
   - Modbus client uses one packet buffer for request and reply; a resend
@@ -100,8 +100,20 @@ versioning: [Semantic Versioning](https://semver.org/).
   coverage artifact.
 
 ### Changed
-- DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
-  656 B in the `-Os` stack-usage report.
+- DNS parser compares wire-format names directly and tracks CNAME targets by
+  offset instead of decoding names into stack buffers: `-Os` stack use of
+  `w5500_dns_parse_response_ex()` drops from 656 to 192 B.
+- Modbus server reads one ADU at a time and reuses one buffer for request and
+  reply (no memmove between frames); server storage drops from 576/2184 B to
+  320/1160 B for 1/4 listeners on 64-bit.
+- Protocol polls only read a socket after `w5500_poll()` has delivered its
+  `DATA_RECEIVED` event, avoiding idle `Sn_RX_RSR` reads; call `w5500_poll()`
+  before the protocol polls each iteration. UDP `sendto()` is all-or-nothing
+  (no partial datagrams).
+- `w5500_poll()` skips the PHYCFGR read when there is no link callback and no
+  stats block attached; `w5500_irq_pending()` reads IR/IMR/SIR in one burst.
+  DHCP no longer reads `Sn_TX_FSR` twice per transmit; MQTT parses inbound
+  packets with a cursor instead of shifting the buffer per packet.
 - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
   `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
   (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,
@@ -110,6 +122,16 @@ versioning: [Semantic Versioning](https://semver.org/).
   passive close, so one SPI read per socket per poll is saved.
 
 ### Fixed
+- `w5500_socket_set_keepalive()` wrote the 8-bit `Sn_KPALVTR` register with a
+  16-bit write, leaving keepalive at 0 and touching the adjacent address;
+  values above 255 are now rejected and the register is written as one byte.
+- DHCP, DNS and SNTP socket callbacks now consume `DATA_RECEIVED` events and
+  handle `DISCONNECTED`/`ERROR`, clearing the module's socket pointer and
+  finishing the pending request instead of keeping a stale handle.
+- DNS cache updates replace an existing entry for the same name instead of
+  rounding through duplicate slots, so a stale older answer cannot win.
+- Modbus client no longer fails with `ERR_STATE` before parsing when a stale
+  tail fills the shared receive buffer; it parses/trims first.
 - DNS: restarting a query drops a pending cache hit from the previous start;
   before, the old answer was delivered for the new name.
 - Modbus client: after a resend, a late tail of the previous reply no longer

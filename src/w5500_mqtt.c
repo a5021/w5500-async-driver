@@ -30,6 +30,7 @@ struct w5500_mqtt {
     uint8_t         state;
     uint8_t         connected;
     uint8_t         in_callback;
+    uint8_t         rx_ready;
     uint8_t         ack_pending;
     uint8_t         clean_session;
     uint16_t        ack_id;
@@ -365,6 +366,7 @@ static void mqtt_finish(w5500_mqtt_t *cli, w5500_mqtt_event_t ev)
     cli->state = MQTT_STATE_OFF;
     cli->connected = 0u;
     cli->ack_pending = 0u;
+    cli->rx_ready = 0u;
     mqtt_notify(cli, ev, NULL, 0u, NULL, 0u);
 }
 
@@ -381,6 +383,9 @@ static void mqtt_on_event(w5500_socket_t sock, w5500_event_t event,
         if (cli->state == MQTT_STATE_CONNECT) {
             cli->state = MQTT_STATE_WAITING;
         }
+        break;
+    case W5500_EVENT_DATA_RECEIVED:
+        cli->rx_ready = 1u;
         break;
     case W5500_EVENT_DISCONNECTED:
     case W5500_EVENT_ERROR:
@@ -411,6 +416,7 @@ static w5500_result_t mqtt_open(w5500_mqtt_t *cli)
         return rc;
     }
     cli->rx_len = 0u;
+    cli->rx_ready = 0u;
     cli->ack_pending = 0u;
     cli->connected = 0u;
     cli->state = MQTT_STATE_CONNECT;
@@ -532,21 +538,22 @@ w5500_result_t w5500_mqtt_subscribe(w5500_mqtt_t *cli, uint32_t now_ms,
 
 static void mqtt_handle_rx(w5500_mqtt_t *cli)
 {
-    uint16_t consumed = 0u;
+    uint16_t off = 0u;
     w5500_mqtt_packet_t pkt;
 
-    while (cli->rx_len >= 2u) {
+    while ((uint16_t)(cli->rx_len - off) >= 2u) {
+        const uint8_t *p = cli->rx + off;
+        uint16_t avail = (uint16_t)(cli->rx_len - off);
+        uint16_t consumed = 0u;
         uint16_t remain = 0u;
         uint8_t hdr = 0u;
         uint32_t total;
 
-        if (w5500_mqtt_remaining_len(cli->rx, cli->rx_len, &remain, &hdr) !=
-            0) {
-            if (cli->rx_len < 5u &&
-                (cli->rx[cli->rx_len - 1u] & 0x80u) != 0u) {
+        if (w5500_mqtt_remaining_len(p, avail, &remain, &hdr) != 0) {
+            if (avail < 5u && (p[avail - 1u] & 0x80u) != 0u) {
                 break; /* remaining-length header is still incomplete */
             }
-            cli->rx_len = 0u;
+            off = cli->rx_len;
             break;
         }
         total = (uint32_t)hdr + (uint32_t)remain;
@@ -554,12 +561,12 @@ static void mqtt_handle_rx(w5500_mqtt_t *cli)
             mqtt_finish(cli, W5500_MQTT_EVENT_ERROR);
             return;
         }
-        if (total > (uint32_t)cli->rx_len) {
+        if (total > (uint32_t)avail) {
             break; /* packet is still in flight */
         }
-        if (w5500_mqtt_parse(cli->rx, cli->rx_len, &pkt, &consumed) != 0 ||
-            consumed == 0u || consumed > cli->rx_len) {
-            cli->rx_len = 0u;
+        if (w5500_mqtt_parse(p, avail, &pkt, &consumed) != 0 ||
+            consumed == 0u || consumed > avail) {
+            off = cli->rx_len;
             break;
         }
         if (pkt.type == W5500_MQTT_CONNACK) {
@@ -573,7 +580,7 @@ static void mqtt_handle_rx(w5500_mqtt_t *cli)
             cli->t_last = 0u;
             mqtt_notify(cli, W5500_MQTT_EVENT_CONNECTED, NULL, 0u, NULL, 0u);
             if (cli->state == MQTT_STATE_OFF ||
-                cli->rx_len < consumed) {
+                cli->rx_len < (uint16_t)(off + consumed)) {
                 return;
             }
         } else if (pkt.type == W5500_MQTT_PUBLISH) {
@@ -583,7 +590,7 @@ static void mqtt_handle_rx(w5500_mqtt_t *cli)
             mqtt_notify(cli, W5500_MQTT_EVENT_PUBLISH, pkt.topic,
                         pkt.topic_len, pkt.payload, pkt.payload_len);
             if (cli->state == MQTT_STATE_OFF ||
-                cli->rx_len < consumed) {
+                cli->rx_len < (uint16_t)(off + consumed)) {
                 return;
             }
             if (qos == 1u) {
@@ -596,19 +603,22 @@ static void mqtt_handle_rx(w5500_mqtt_t *cli)
                                 : W5500_MQTT_EVENT_SUBACK,
                         NULL, 0u, NULL, 0u);
             if (cli->state == MQTT_STATE_OFF ||
-                cli->rx_len < consumed) {
+                cli->rx_len < (uint16_t)(off + consumed)) {
                 return;
             }
         }
-        memmove(cli->rx, cli->rx + consumed, (size_t)(cli->rx_len - consumed));
-        cli->rx_len = (uint16_t)(cli->rx_len - consumed);
+        off = (uint16_t)(off + consumed);
+    }
+    if (off != 0u) {
+        cli->rx_len = (uint16_t)(cli->rx_len - off);
+        if (cli->rx_len != 0u) {
+            memmove(cli->rx, cli->rx + off, (size_t)cli->rx_len);
+        }
     }
 }
 
 w5500_result_t w5500_mqtt_poll(w5500_mqtt_t *cli, uint32_t now_ms)
 {
-    uint8_t chunk[128];
-
     if (cli == NULL) {
         return W5500_ERR_PARAM;
     }
@@ -648,15 +658,17 @@ w5500_result_t w5500_mqtt_poll(w5500_mqtt_t *cli, uint32_t now_ms)
         }
     }
 
-    while (cli->rx_len < sizeof(cli->rx) && cli->sock != NULL) {
+    while (cli->rx_ready != 0u && cli->rx_len < sizeof(cli->rx) &&
+           cli->sock != NULL) {
         uint16_t room = (uint16_t)(sizeof(cli->rx) - cli->rx_len);
         uint16_t n = 0u;
 
-        if (room > sizeof(chunk)) {
-            room = sizeof(chunk);
+        if (room > 128u) {
+            room = 128u; /* bounded chunk per recv() call */
         }
         if (w5500_socket_recv(cli->sock, cli->rx + cli->rx_len, room, &n) !=
             W5500_OK || n == 0u) {
+            cli->rx_ready = 0u;
             break;
         }
         cli->rx_len = (uint16_t)(cli->rx_len + n);
@@ -704,4 +716,5 @@ void w5500_mqtt_stop(w5500_mqtt_t *cli)
     cli->pending_len = 0u;
     cli->ack_pending = 0u;
     cli->rx_len = 0u;
+    cli->rx_ready = 0u;
 }

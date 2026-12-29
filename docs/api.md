@@ -97,7 +97,7 @@ Unknown bits or protocol/flag mismatches return `ERR_PARAM`.
 | Function | Purpose | Notes |
 |----------|---------|-------|
 | `w5500_socket_send(sock, data, len, &sent)` | TCP send | Partial; needs an established socket and non-empty data; `ERR_BUSY` while a SEND is in flight |
-| `w5500_socket_sendto(sock, ip, port, data, len, &sent)` | UDP datagram | Same rules |
+| `w5500_socket_sendto(sock, ip, port, data, len, &sent)` | UDP datagram | Whole datagram or nothing; `OK` + `*sent == 0` when TX space < `len` |
 | `w5500_socket_recv(sock, buf, len, &recvd)` | Receive | Non-blocking; `recvd == 0` when empty |
 | `w5500_socket_recvfrom(sock, buf, len, &recvd, ip, port)` | Receive + peer latch | Peer filled before data is consumed |
 | `w5500_socket_rx_available(sock, &bytes)` | Sn_RX_RSR, double-sampled | single read with `W5500_READ16_STABLE_SINGLE` |
@@ -108,7 +108,7 @@ Unknown bits or protocol/flag mismatches return `ERR_PARAM`.
 
 | Function | Purpose |
 |----------|---------|
-| `w5500_socket_set_keepalive(sock, interval_5s)` | Sn_KPALVTR auto keep-alive (0 disables) |
+| `w5500_socket_set_keepalive(sock, interval_5s)` | Sn_KPALVTR auto keep-alive (0 disables; max 255) |
 | `w5500_socket_keepalive_probe(sock)` | Immediate SEND_KEEP (TCP ESTABLISHED only) |
 | `w5500_socket_set_ttl(sock, ttl)` | Sn_TTL (default 128 at open) |
 | `w5500_socket_set_tos(sock, tos)` | Sn_TOS |
