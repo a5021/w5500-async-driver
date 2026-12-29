@@ -54,8 +54,10 @@ authoritative deep runs happen in CI on Ubuntu.
 ## Corpus and dictionary
 
 - `tests/fuzz/corpus/*.bin` - seed inputs (zero/ff patterns, register and SPI
-  frames, API scripts, DHCP offer, DHCP/ DNS state scripts, DNS answer,
-  SNTP reply, Modbus request/reply, and the regression seed found by CI).
+  frames, API scripts, DHCP offer and state script, DNS answer/state and
+  CNAME/multi-A script, SNTP reply, Modbus request/reply, HTTP request and
+  response, MQTT packets/state scripts, UDP headers/partial reads, half-close,
+  and the regression seed found by CI).
 - `tests/fuzz/w5500.dict` - command dictionary: BSB/RWB control-byte
   encodings, register addresses, Sn_CR commands, Sn_IR bits, buffer sizes,
   IP/MAC/port spikes.

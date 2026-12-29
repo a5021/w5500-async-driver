@@ -8,8 +8,10 @@ The driver is split into three layers that never leak into each other:
 | 2. Core | `src/w5500.c`, `src/w5500_registers.h` | Register access, framing, timeouts, network configuration |
 | 3. Sockets | `src/w5500_sockets.c`, `include/w5500_sockets.h` | Slot allocation, state machine, events, data path |
 
-Protocol modules (`dhcp`, `dns`, `sntp`, `modbus`) sit **on top of layer 3**
-and use the public socket API only; the core does not know about them.
+Protocol modules (`dhcp`, `dns`, `sntp`, `modbus`, `mqtt`) sit **on top of
+layer 3** and use the public socket API only; the core does not know about
+them. The HTTP codec has no socket dependency and can be used by the
+application on top of its own sockets.
 
 ## Context and lifetime
 
@@ -84,8 +86,8 @@ events are consumed before a protocol tries to transmit again.
 - Every public entry point acquires the lock around chip I/O and context
   mutation, including nested helpers.
 - **Callbacks run with the lock released.** Applications may call any API
-  from a callback. `fuzz_*` harnesses assert the lock/unlock balance after
-  every input.
+  from a callback. Stateful `fuzz_*` harnesses assert the lock/unlock balance
+  after every input.
 - The FreeRTOS port provides one global non-recursive mutex and is intended
   for a single driver instance; multi-chip users supply their own hooks.
 
@@ -112,9 +114,10 @@ events are consumed before a protocol tries to transmit again.
   chip loses the unread tail (`Sn_RX_RSR == 0` or less than `udp_remaining`),
   the partial state is dropped so the next datagram parses from its header.
   TCP instead latches the peer in `Sn_DIPR`/`Sn_DPORT` before consuming data.
-  A zero-length UDP datagram raises `DATA_RECEIVED` with `Sn_RX_RSR == 8`
-  (header only), so `recv` returns 0 bytes - treat that as an empty datagram,
-  not an error.
+  A zero-length UDP datagram raises `DATA_RECEIVED` with `Sn_RX_RSR == 0`
+  (empty buffer, per datasheet) or `Sn_RX_RSR == 8` (header only, zero
+  payload); `recv` returns 0 bytes in both cases (consuming the header when
+  present) - treat that as an empty datagram, not an error.
 - **Buffer layout**: `Sn_TXBUF_SIZE`/`Sn_RXBUF_SIZE` split 16 KB per
   direction. Changing the layout invalidates every open socket.
 
@@ -143,8 +146,8 @@ itself never sleeps and never waits for the chip beyond the command timeout.
 - **No dynamic memory at all**: no `malloc`/`free`. No heap in the core or
   socket layer; the context (including its four slots) is caller-owned
   (`w5500_init`, `W5500_CONTEXT_SIZE`, `w5500_context_size()`).
-  Protocol modules are caller-allocated. `w5500_deinit` never frees.
-- Protocol modules are also caller-allocated: each exposes `*_size()` and an
+  All protocol modules are also caller-allocated. `w5500_deinit` never frees.
+- Protocol modules expose `*_size()` and an
   `_init(&ptr, mem, size, ...)` that stores all state, packet buffers and
   results inside that block. On 64-bit hosts: DHCP 664 B, DNS 1520 B with
   cache (832 B with `W5500_DNS_NO_CACHE`), SNTP 96 B, Modbus client 576 B,
@@ -159,12 +162,14 @@ These are the properties the test suite and fuzzers enforce:
 1. No globals; two contexts never share state.
 2. Lock balance: every `lock` is paired with exactly one `unlock`, even on
    error paths.
-3. Slots are released on `DISCONNECTED`/`ERROR` and only then.
+3. Slots are released by `w5500_socket_close()`, on `DISCONNECTED`/`ERROR`,
+   and after a half-closed socket's RX drains; no other path releases them.
 4. Lengths: `*sent <= len`, `*recvd <= len`, `*recvd <= pending RX bytes`;
    free-space counters never exceed the configured buffer size.
 5. Register round-trips match the emulator's documented exceptions (MR reset,
    Sn_CR command, Sn_IR write-1-to-clear, computed FSR/RSR, absent blocks).
-6. A read on a valid handle only fails for `len == 0`.
+6. A register read on a valid handle fails only for `len == 0`, a NULL buffer,
+   or a platform/SPI error.
 7. Protocol callbacks fire exactly once per completed request.
 8. Data followed by a peer FIN is delivered before `DISCONNECTED`; the slot
    stays claimable until the RX buffer is empty.
@@ -176,8 +181,10 @@ These are the properties the test suite and fuzzers enforce:
 - `tests/mock_w5500.c` emulates the SPI state machine, register/buffer memory
   and socket side effects (including knobs for stuck commands and stalled
   sends).
-- `tests/test_w5500.c`, `tests/test_protocols.c`, `tests/test_modbus.c` cover
-  the core, the protocol layers and Modbus against that emulator.
+- `tests/test_w5500.c`, `tests/test_protocols.c`, `tests/test_modbus.c`,
+  `tests/test_http.c`, `tests/test_mqtt.c`, `tests/test_dns_ex.c`,
+  `tests/test_stats.c` and `tests/test_perf.c` cover the core, protocol
+  layers, codecs, diagnostics and SPI baselines against that emulator.
 - `tests/fuzz/` (17 harnesses) fuzzes register access, framing, event
   dispatch, the data path, context lifetime and all protocol codecs and state
   machines. See `docs/fuzzing.md`.

@@ -97,7 +97,8 @@ typedef struct w5500_modbus_client w5500_modbus_client_t;
 /**
  * @brief Result callback, exactly once per request.
  * @param status  W5500_OK, W5500_ERR_TIMEOUT (no answer) or
- *                W5500_ERR_STATE (Modbus exception or broken frame).
+ *                W5500_ERR_STATE (Modbus exception, broken/mismatched reply
+ *                or a send failure).
  * @param regs    Read result (internal storage) or NULL for writes.
  */
 typedef void (*w5500_mb_client_cb)(w5500_modbus_client_t *cli,
@@ -145,8 +146,8 @@ w5500_result_t w5500_modbus_client_write_multiple(
 /**
  * @brief Drive the request: connect, send, await the answer, time out.
  *
- * One resend happens if the answer is late (2 s), the request fails with
- * W5500_ERR_TIMEOUT after 4 s.
+ * Connect is bounded by 2 s. One resend happens if the answer is late (2 s),
+ * the request fails with W5500_ERR_TIMEOUT after 4 s.
  */
 w5500_result_t w5500_modbus_client_poll(w5500_modbus_client_t *cli,
                                         uint32_t now_ms);

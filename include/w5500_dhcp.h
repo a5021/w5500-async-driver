@@ -63,7 +63,7 @@ w5500_result_t w5500_dhcp_init(w5500_dhcp_t **out_dhcp,
                                w5500_dhcp_cb_t cb,
                                void *user_arg);
 
-/** Open UDP port 68 and send the first DISCOVER (re)start). */
+/** Open UDP port 68 and send the first DISCOVER (re)start. */
 w5500_result_t w5500_dhcp_start(w5500_dhcp_t *dhcp, uint32_t now_ms);
 
 /**

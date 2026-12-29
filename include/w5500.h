@@ -58,7 +58,7 @@ typedef struct {
     void     (*spi_deselect)(void);                        /**< Deassert CS */
     uint8_t  (*spi_transfer_byte)(uint8_t byte);           /**< Full-duplex byte exchange */
     void     (*spi_transfer_burst)(uint8_t *tx_buf, uint8_t *rx_buf, uint16_t len); /**< Optional; NULL => byte loop */
-    void     (*delay_ms)(uint32_t ms);                     /**< Blocking delay, used by timeout waits */
+    void     (*delay_ms)(uint32_t ms);                     /**< Optional blocking delay; NULL = count only */
     void     (*lock)(void);                                /**< Optional mutex take */
     void     (*unlock)(void);                              /**< Optional mutex give */
     void     (*delay_us)(uint32_t us);                     /**< Optional us delay; enables 100 us command polling */
@@ -134,7 +134,8 @@ w5500_result_t w5500_get_hw_version(w5500_handle_t handle, uint8_t *version);
 
 /**
  * @brief Set the internal timeout used for chip command completion waits.
- * @param timeout_ms  Default is 1000 ms; 0 is rejected (keeps previous).
+ * @param timeout_ms  Default is 1000 ms; 0 and values above 0xFFFFF ms are
+ *                    rejected (keeps previous).
  */
 w5500_result_t w5500_set_timeout(w5500_handle_t handle, uint32_t timeout_ms);
 

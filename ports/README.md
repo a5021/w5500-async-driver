@@ -51,10 +51,12 @@ the task then calls `w5500_poll()` (optionally after `w5500_irq_pending()`).
 Files: `w5500_port_rtos.c`, `w5500_port_rtos.h`. Synchronization only.
 
 ```c
+static W5500_CONTEXT_STORAGE(ctx_mem);
+
 if (w5500_rtos_lock_init() != W5500_OK) { /* out of memory */ }
 w5500_port_stm32_fill_plat(&plat);
 w5500_rtos_bind_plat(&plat);   /* sets lock/unlock */
-w5500_init(&h, &plat);
+if (w5500_init(&h, ctx_mem.raw, sizeof ctx_mem, &plat) != W5500_OK) { /* ... */ }
 ```
 
 - One global, plain (non-recursive) mutex; `xSemaphoreTake` with
@@ -75,14 +77,14 @@ Required hooks:
 | `spi_select` | Assert CS (active low) |
 | `spi_deselect` | Deassert CS |
 | `spi_transfer_byte` | Full-duplex exchange of one byte |
-| `delay_ms` | Blocking delay (waits use it) |
 
 Optional hooks:
 
 | Hook | Contract |
 |------|----------|
 | `spi_transfer_burst` | Transfer `len` bytes; `tx_buf` or `rx_buf` may be NULL |
-| `lock` / `unlock` | Must be non-recursive-safe: the driver never nests them |
+| `delay_ms` | Blocking delay for waits; NULL means waits just count without sleeping |
+| `lock` / `unlock` | Non-recursive mutex is sufficient: the driver never nests lock calls |
 | `delay_us` | Microsecond delay; enables 100 us command polling |
 
 Rules:
@@ -90,5 +92,5 @@ Rules:
 - The driver itself is not ISR-safe. Run `w5500_poll()` and API calls in task
   context; use the INTn pin only to wake that task.
 - Hooks must not call back into the driver.
-- Keep the platform structure alive for the whole context lifetime (it is
-  copied by value, the pointed-to functions must stay valid).
+- The platform structure is copied by value into the context; keep the hook
+  functions valid for the whole context lifetime.

@@ -65,8 +65,8 @@ Changing the buffer layout invalidates every open socket handle.
 | `w5500_read_regs(h, addr, bsb, buf, len)` | Read from any block |
 | `w5500_write_regs(h, addr, bsb, buf, len)` | Write to any block |
 
-`len == 0` returns `ERR_PARAM`; a read on a valid handle otherwise only fails
-on a platform error.
+`len == 0` or a NULL buffer returns `ERR_PARAM`; a read on a valid handle
+otherwise only fails on a platform/SPI error.
 
 ## Sockets (`include/w5500_sockets.h`)
 
@@ -214,7 +214,7 @@ Callback delivers Unix time (`OK`) or `ERR_TIMEOUT`/`ERR_STATE`.
 | `w5500_modbus_server_size_for(max_clients)` | Exact storage bytes for 1..4 listeners (0 if invalid) |
 | `w5500_modbus_server_init(&s, mem, size, chip, port, max_clients, read_cb, write_cb, user)` | Initialize (1..4 listeners; `size >= size_for(max_clients)`) |
 | `w5500_modbus_server_start(s)` | Open and listen |
-| `w5500_modbus_server_poll(s)` | Accept, reassemble ADUs, answer |
+| `w5500_modbus_server_poll(s)` | Accept, reassemble ADUs, answer, retry sends, reopen freed listeners |
 | `w5500_modbus_server_stop(s)` | Close all sockets |
 
 Callbacks: `w5500_mb_read_cb(unit, fc, addr, count, regs_out, user)` and
@@ -235,8 +235,8 @@ anything else gets exception 01.
 | `w5500_modbus_client_stop(c)` | Close the socket |
 
 The callback receives `OK` with the register array for reads, `OK` with NULL
-for writes, `ERR_STATE` for a Modbus exception and `ERR_TIMEOUT` when no
-answer arrives.
+for writes, `ERR_STATE` for a Modbus exception, a malformed/mismatched reply
+or a send failure, and `ERR_TIMEOUT` when no answer arrives.
 
 ## MQTT (`include/w5500_mqtt.h`)
 
@@ -268,7 +268,7 @@ alias the input buffer and stay valid only while that buffer is alive.
 | Function | Purpose |
 |----------|---------|
 | `w5500_http_parse_response(buf, len, &out)` | Parse status line, headers and body |
-| `w5500_http_parse_request_line(buf, len, &out)` | Parse `GET <path> HTTP/1.x` |
+| `w5500_http_parse_request_line(buf, len, &out)` | Parse `<method> <path> HTTP/1.x` (any method) |
 | `w5500_http_header_value(headers, len, name, &value_len)` | Find a header value |
 | `w5500_http_build_get(buf, cap, path, host)` | Build an HTTP/1.0 GET request |
 | `w5500_http_build_response(buf, cap, status, content_type, body, len)` | Build an HTTP/1.0 response |
@@ -284,5 +284,6 @@ NULL body, or a status outside 1..999.
 `body_len` is capped at `Content-Length`; `truncated` is set when
 `Content-Length` exceeds the available bytes. Responses with
 `Transfer-Encoding` (chunked) are rejected. `w5500_http_request_t` carries
-`method`/`method_len` and `path`/`path_len`. Scope: no TLS, chunked encoding,
-keep-alive or POST.
+`method`/`method_len` and `path`/`path_len`. The request-line parser accepts
+any method token; the builder and examples cover GET only. Scope: no TLS,
+chunked encoding, keep-alive or request-body handling.

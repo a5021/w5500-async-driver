@@ -35,7 +35,7 @@ typedef enum {
     W5500_EVENT_DATA_RECEIVED, /**< New data waiting; call w5500_socket_recv() */
     W5500_EVENT_DISCONNECTED,  /**< Peer closed / connection lost; handle freed */
     W5500_EVENT_SEND_DONE,     /**< SEND command completed (Sn_IR.SEND_OK) */
-    W5500_EVENT_ERROR          /**< Timeout or link failure; see status */
+    W5500_EVENT_ERROR          /**< Fatal timeout; status has the code, slot released */
 } w5500_event_t;
 
 /**
@@ -45,8 +45,8 @@ typedef enum {
  * @param status    Extra status (W5500_OK, or error code for ERROR).
  * @param user_arg  User context pointer passed at open time.
  *
- * @note After W5500_EVENT_DISCONNECTED or W5500_EVENT_ERROR with a fatal
- *       status the handle is released back to the driver; do not reuse it.
+ * @note After W5500_EVENT_DISCONNECTED or W5500_EVENT_ERROR the handle is
+ *       released back to the driver; do not reuse it.
  */
 typedef void (*w5500_event_cb_t)(w5500_socket_t sock,
                                  w5500_event_t event,
@@ -101,7 +101,10 @@ w5500_result_t w5500_socket_close(w5500_socket_t sock);
 /** Graceful TCP disconnect (Sn_CR.DISCON). Completion is asynchronous. */
 w5500_result_t w5500_socket_disconnect(w5500_socket_t sock);
 
-/** Enter TCP server mode (Sn_CR.LISTEN); waits for a connection event. */
+/**
+ * Enter TCP server mode (Sn_CR.LISTEN); waits (bounded by the chip timeout)
+ * for Sn_SR == LISTEN. A later connection arrives as CONNECTED from poll().
+ */
 w5500_result_t w5500_socket_listen(w5500_socket_t sock);
 
 /** Start a non-blocking TCP client connect; result arrives via CONNECTED/ERROR. */
@@ -139,9 +142,10 @@ w5500_result_t w5500_socket_sendto(w5500_socket_t sock,
  * @param recvd  Receives the number of bytes actually read (0 if none).
  *
  * @note A zero-length UDP datagram raises W5500_EVENT_DATA_RECEIVED with
- *       its 8-byte header still in Sn_RX_RSR (8); w5500_socket_recv()
- *       consumes the header and returns 0 bytes. Treat "event with
- *       recvd == 0" on a UDP socket as an empty datagram, not as an error.
+ *       Sn_RX_RSR == 0 (empty buffer) or == 8 (header only, no payload);
+ *       w5500_socket_recv() returns 0 bytes in both cases (consuming the
+ *       header in the second). Treat "event with recvd == 0" on a UDP
+ *       socket as an empty datagram, not as an error.
  */
 w5500_result_t w5500_socket_recv(w5500_socket_t sock,
                                  uint8_t *data,
@@ -214,11 +218,12 @@ w5500_result_t w5500_irq_pending(w5500_handle_t handle,
 /**
  * @brief Service all sockets: dispatch completed events to callbacks.
  *
- * Call periodically (e.g. every 10-100 ms or on the INTn pin). Reads SIR
- * once, then only the Sn_IR of sockets with a pending summary bit, clears
- * handled bits, releases disconnected sockets and invokes user callbacks
- * after the driver lock is released. When no interrupt is pending the PHY
- * is sampled for link changes (see w5500_set_link_cb()).
+ * Call periodically (e.g. every 10-100 ms or on the INTn pin). Reads
+ * IR/IMR/SIR in one burst, then only the Sn_IR of sockets with a pending
+ * summary bit (TCP sockets without one also read Sn_SR for passive close),
+ * clears handled bits, releases disconnected sockets and invokes user
+ * callbacks after the driver lock is released. When no interrupt is pending
+ * the PHY is sampled for link changes (see w5500_set_link_cb()).
  */
 w5500_result_t w5500_poll(w5500_handle_t handle);
 

@@ -1,5 +1,9 @@
 # Technical specification (Stage 1): asynchronous W5500 driver in plain C
 
+> Historical Stage 1 specification. The current repository tree, CI and
+> tooling have expanded since (see [README.md](../../README.md) and
+> [docs/README.md](../README.md)).
+
 ## 1. Project goal
 
 Build an optimized, lightweight and portable library in **C99/C11** for the

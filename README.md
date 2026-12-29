@@ -50,9 +50,10 @@ network controller. One repository for every development stage (see
   `w5500_set_socket_buffers_ex()`.
 - **Modbus TCP** (`w5500_modbus.h`): server (FC 3/4/6/16, up to 4 clients,
   register map through callbacks) and a polling client; the codec is fuzzed.
-- **MQTT 3.1.1 client** (`w5500_mqtt.h`): QoS 0 publish/subscribe over one
-  TCP socket, caller-owned storage, tick driven, keepalive PINGREQ, callback
-  delivery of inbound PUBLISH; codec and state machine are fuzzed.
+- **MQTT 3.1.1 client** (`w5500_mqtt.h`): QoS 0 publish and QoS 0/1 subscribe
+  over one TCP socket, caller-owned storage, tick driven, keepalive PINGREQ,
+  callback delivery of inbound PUBLISH (QoS 1 acknowledged with PUBACK); codec
+  and state machine are fuzzed.
 - **HTTP codec** (`w5500_http.h`): request/response builders and parsers with
   status, headers and `Content-Length` bodies; no heap. Used by the STM32
   client/server examples and the host demo.
@@ -325,7 +326,7 @@ duplex (`full_duplex`).
 ## HTTP examples
 
 Basic HTTP client and server examples live under
-[examples/](../examples/README.md) and use the core codec (`w5500_http.h`):
+[examples/](examples/README.md) and use the core codec (`w5500_http.h`):
 an STM32 client (DHCP -> DNS -> GET -> parsed response), an STM32 server
 (port 80, 200/404), and a host demo executed by `make examples`.
 Only status, headers and `Content-Length` bodies are handled: no TLS,
@@ -336,8 +337,9 @@ chunked encoding, keep-alive or POST.
 - [docs/architecture.md](docs/architecture.md) - layers, execution model,
   locking, polling and timeout semantics, design invariants.
 - [docs/api.md](docs/api.md) - API reference by module.
-- [docs/protocols.md](docs/protocols.md) - DHCP, DNS, SNTP, Modbus TCP, MQTT
-  and the HTTP codec: lifecycle, timing, storage and integration recipes.
+- [docs/protocols.md](docs/protocols.md) - DHCP, DNS, SNTP, Modbus TCP and MQTT:
+  lifecycle, timing, storage and integration recipes (the HTTP codec is in
+  [docs/api.md](docs/api.md)).
 - [docs/fuzzing.md](docs/fuzzing.md) - harnesses, corpus, run modes, CI.
 - [docs/README.md](docs/README.md) - stage tracker and document index.
 - [examples/README.md](examples/README.md) - what each example demonstrates.

@@ -42,6 +42,72 @@ versioning: [Semantic Versioning](https://semver.org/).
     `W5500_DNS_NO_CACHE` on 64-bit. Cache deadlines now handle uint32_t clock
     wrap; cached durations cap below half the clock range.
   - `W5500_POLL_MAX_EVENTS` must be 1..255; other values fail at compile time.
+- `make size`: size-oriented core build (`-Os`, `-ffunction-sections`,
+  `-fdata-sections`, `W5500_MINIMAL`, `ar`, `size`);
+  hints `-Wl,--gc-sections`, `-Os`, `-flto`. Also prints per-module
+  `size` of the full build and the top 12 stack users (`-fstack-usage`).
+- `make configs` and a CI `configs` job: the unit-test suite under
+  `W5500_NO_STATS`, `W5500_DNS_NO_CACHE`, `W5500_READ16_STABLE_SINGLE` and all
+  three together (with `W5500_MQTT_PKT_MAX=256`), plus a core-only
+  `W5500_MINIMAL=1` library build. Tests that a knob changes are skipped or
+  use the knob's expected SPI count.
+- `tests/test_perf.c` (host): locks current SPI-transaction baselines
+  (`w5500_check`=3, `w5500_socket_tx_free`=2, `w5500_socket_rx_available`=2,
+  idle TCP `w5500_poll`=3) via `w5500_stats_t`, no hardware.
+- CMake build (`CMakeLists.txt`) with CTest registration for the eight unit
+  tests and two host demos, `W5500_MINIMAL` and host-target options, plus a
+  CMake job in CI.
+- Optional diagnostics counters (`w5500_stats_t`): caller-owned, attached with
+  `w5500_set_stats()`; tracks SPI frames/bytes, timeouts, link changes,
+  socket opens/closes and sent/received bytes and datagrams. Disabled by
+  default, so the fast path has only a NULL check.
+- HTTP codec promoted to the core layer (`w5500_http.h`, `w5500_http.c`) with
+  `w5500_` prefixed API, a `fuzz-http` harness, and the STM32/host examples
+  linked against the core source.
+- DNS resolver upgrades: CNAME chain following, up to four A records per
+  answer with TTL (`w5500_dns_init_multi()`), and an opt-in four-entry answer
+  cache (`w5500_dns_set_cache()`, `w5500_dns_cache_clear()`). The legacy
+  callback API and default (no cache) behaviour are unchanged.
+- MQTT 3.1.1 client (`w5500_mqtt.h`): QoS 0 publish and QoS 0/1 subscribe over
+  one TCP socket, caller-owned storage, tick-driven poll, keepalive PINGREQ; the
+  caller reconnects with `w5500_mqtt_connect()` after a disconnect event.
+  Codec and state-machine fuzzing (`fuzz-mqtt`, `fuzz-mqtt-state`).
+- Basic HTTP examples: shared codec (`w5500_http.h`), STM32 HTTP client
+  (DHCP -> DNS -> GET -> parsed status/headers/body), STM32 HTTP server
+  (port 80, 200/404), host demo in CI, `tests/test_http.c`.
+- Stronger tests: unstable FSR/RSR counter (read16_consistent timeout), UDP
+  header error paths (truncated/inconsistent), partial datagrams, two-step
+  DHCP renew (unicast + NAK), Modbus callback exception 04, SNTP LI=3.
+  `fuzz-send-recv` now fuzzes the unstable-counter knob.
+- SNTP client (`w5500_sntp.h`): mode-3 request, Unix time, 3 attempts 2 s
+  apart, `fuzz-sntp` harness.
+- IGMPv2 for UDP multicast: `W5500_SOCK_F_IGMP_V2` flag (Sn_MR.MC, requires
+  `W5500_SOCK_F_MULTI`).
+- `w5500_set_socket_buffers_ex()` - independent TX/RX layouts per socket.
+- Nightly `Nightly fuzz` workflow: `FUZZ_TIME=300`, corpus and crash
+  artifact uploads.
+- Modbus TCP (`w5500_modbus.h`): server for FC 3/4/6/16 with up to 4 clients
+  and a callback-based register map, plus a polling client; `fuzz-modbus`;
+  `examples/stm32f4_modbus_server`; `make examples` in CI.
+- Documentation set: `docs/architecture.md`, `docs/api.md`,
+  `docs/protocols.md`, `examples/README.md`, `ports/README.md`,
+  `CONTRIBUTING.md`.
+- `examples/host_mock_demo`: the full DHCP -> DNS -> TCP flow executed
+  against the emulator; `make examples` now builds and runs it in CI.
+- `examples/stm32f4_bench` plus `w5500_port_stm32_cycles()`: cycle-count
+  measurements for check, send staging and idle polling.
+- CI: gcc and clang matrix for `make test`/`make examples`, plus a gcov
+  coverage artifact.
+
+### Changed
+- DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
+  656 B in the `-Os` stack-usage report.
+- **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
+  `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
+  (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,
+  `W5500_CONTEXT_STORAGE`, `w5500_context_size()`. `W5500_CONTEXT_STORAGE` is C99 aligned; `W5500_CONTEXT_ALIGN`; `w5500_init` rejects misaligned storage (`W5500_ERR_PARAM`).
+- UDP sockets no longer read `Sn_SR` during `w5500_poll()`: UDP has no
+  passive close, so one SPI read per socket per poll is saved.
 
 ### Fixed
 - DNS: restarting a query drops a pending cache hit from the previous start;
@@ -74,70 +140,6 @@ versioning: [Semantic Versioning](https://semver.org/).
 - HTTP: `body_len` is capped at `Content-Length`; header lookup is
   case-insensitive with OWS trimming; `Transfer-Encoding` responses are
   rejected; empty reason phrases are accepted; `reason_len` is 16-bit.
-  - DNS parser reuses its CNAME target buffer, reducing stack use from 912 to
-    656 B in the `-Os` stack-usage report.
-  - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
-    `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
-    (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,
-    `W5500_CONTEXT_STORAGE`, `w5500_context_size()`. `W5500_CONTEXT_STORAGE` is C99 aligned; `W5500_CONTEXT_ALIGN`; `w5500_init` rejects misaligned storage (`W5500_ERR_PARAM`).
-  - `make size`: size-oriented core build (`-Os`, `-ffunction-sections`,
-    `-fdata-sections`, `W5500_MINIMAL`, `ar`, `size`);
-    hints `-Wl,--gc-sections`, `-Os`, `-flto`. Also prints per-module
-    `size` of the full build and the top 12 stack users (`-fstack-usage`).
-- `make configs` and a CI `configs` job: the unit-test suite under
-  `W5500_NO_STATS`, `W5500_DNS_NO_CACHE`, `W5500_READ16_STABLE_SINGLE` and all
-  three together (with `W5500_MQTT_PKT_MAX=256`), plus a core-only
-  `W5500_MINIMAL=1` library build. Tests that a knob changes are skipped or
-  use the knob's expected SPI count.
-- `tests/test_perf.c` (host): locks current SPI-transaction baselines
-  (`w5500_check`=3, `w5500_socket_tx_free`=2, `w5500_socket_rx_available`=2,
-  idle TCP `w5500_poll`=3) via `w5500_stats_t`, no hardware.
-- CMake build (`CMakeLists.txt`) with CTest registration for the eight unit
-  tests and two host demos, `W5500_MINIMAL` and host-target options, plus a
-  CMake job in CI.
-- Optional diagnostics counters (`w5500_stats_t`): caller-owned, attached with
-  `w5500_set_stats()`; tracks SPI frames/bytes, timeouts, link changes,
-  socket opens/closes and sent/received bytes and datagrams. Disabled by
-  default, so the fast path has only a NULL check.
-- HTTP codec promoted to the core layer (`w5500_http.h`, `w5500_http.c`) with
-  `w5500_` prefixed API, a `fuzz-http` harness, and the STM32/host examples
-  linked against the core source.
-- DNS resolver upgrades: CNAME chain following, up to four A records per
-  answer with TTL (`w5500_dns_init_multi()`), and an opt-in four-entry answer
-  cache (`w5500_dns_set_cache()`, `w5500_dns_cache_clear()`). The legacy
-  callback API and default (no cache) behaviour are unchanged.
-- MQTT 3.1.1 client (`w5500_mqtt.h`): QoS 0 publish/subscribe over one TCP
-  socket, caller-owned storage, tick-driven poll, keepalive PINGREQ; the
-  caller reconnects with `w5500_mqtt_connect()` after a disconnect event.
-  Codec and state-machine fuzzing (`fuzz-mqtt`, `fuzz-mqtt-state`).
-- Basic HTTP examples: shared codec (`w5500_http.h`), STM32 HTTP client
-  (DHCP -> DNS -> GET -> parsed status/headers/body), STM32 HTTP server
-  (port 80, 200/404), host demo in CI, `tests/test_http.c`.
-- Stronger tests: unstable FSR/RSR counter (read16_consistent timeout), UDP
-  header error paths (truncated/inconsistent), partial datagrams, two-step
-  DHCP renew (unicast + NAK), Modbus callback exception 04, SNTP LI=3.
-  `fuzz-send-recv` now fuzzes the unstable-counter knob.
-- SNTP client (`w5500_sntp.h`): mode-3 request, Unix time, 3 attempts 2 s
-  apart, `fuzz-sntp` harness.
-- IGMPv2 for UDP multicast: `W5500_SOCK_F_IGMP_V2` flag (Sn_MR.MC, requires
-  `W5500_SOCK_F_MULTI`).
-- `w5500_set_socket_buffers_ex()` - independent TX/RX layouts per socket.
-- Nightly `Nightly fuzz` workflow: `FUZZ_TIME=300`, corpus and crash
-  artifact uploads.
-- Modbus TCP (`w5500_modbus.h`): server for FC 3/4/6/16 with up to 4 clients
-  and a callback-based register map, plus a polling client; `fuzz-modbus`;
-  `examples/stm32f4_modbus_server`; `make examples` in CI.
-- Documentation set: `docs/architecture.md`, `docs/api.md`,
-  `docs/protocols.md`, `examples/README.md`, `ports/README.md`,
-  `CONTRIBUTING.md`.
-- `examples/host_mock_demo`: the full DHCP -> DNS -> TCP flow executed
-  against the emulator; `make examples` now builds and runs it in CI.
-- `examples/stm32f4_bench` plus `w5500_port_stm32_cycles()`: cycle-count
-  measurements for check, send staging and idle polling.
-- CI: gcc and clang matrix for `make test`/`make examples`, plus a gcov
-  coverage artifact.
-
-### Fixed
 - `w5500_socket_close()` no longer leaks a socket slot when the chip does not
   accept the CLOSE command (timeout); the slot is always released, so all four
   sockets stay available.
@@ -150,17 +152,11 @@ versioning: [Semantic Versioning](https://semver.org/).
   TX read/write counters are used to finish the send and emit `SEND_DONE`.
 - A fatal `TIMEOUT` no longer emits a stale `DATA_RECEIVED` for data that is
   being discarded; the error event is the only event for that socket.
-
-### Fixed
 - `open_ex`: Sn_MR option flags (ND/MULTI/BCASTB/MC) no longer leak into the
   software protocol tag, which made `connect/send/listen` on a flagged socket
   return `W5500_ERR_STATE` by mistake.
 - The Modbus client parses replies with a dedicated parser
   (`mb_parse_response`): a reply has a different MBAP layout than a request.
-
-### Changed
-- UDP sockets no longer read `Sn_SR` during `w5500_poll()`: UDP has no
-  passive close, so one SPI read per socket per poll is saved.
 
 ## [0.5.0] - 2026-11-15
 

@@ -59,7 +59,10 @@ uint16_t w5500_http_build_get(uint8_t *buf, uint16_t cap, const char *path,
                         const char *host);
 
 /**
- * @brief Parse the first line of a request ("GET /path HTTP/1.x").
+ * @brief Parse the first line of a request ("<method> <path> HTTP/1.x").
+ *
+ * Any method token up to 255 bytes is accepted; the path is limited to 255
+ * bytes.
  * @return 0 on success, -1 on malformed input.
  */
 int w5500_http_parse_request_line(const uint8_t *buf, uint16_t len,

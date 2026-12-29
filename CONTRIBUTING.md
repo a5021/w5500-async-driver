@@ -41,9 +41,9 @@ Fuzzing modes:
 1. **Mock first.** Anything the driver reads or writes from the chip must be
    modelled in `tests/mock_w5500.c` (registers, buffer memory, command side
    effects, behaviour knobs).
-2. **Unit tests.** Add or extend `tests/test_w5500.c` (core),
-   `tests/test_protocols.c` (DHCP/DNS/SNTP) or `tests/test_modbus.c`
-   (Modbus). Tests run with `-Wall -Wextra -std=c99 -Werror`.
+2. **Unit tests.** Add or extend `tests/test_*.c` (core, protocols, Modbus,
+   HTTP, MQTT, DNS extended, stats, perf). Tests run with
+   `-Wall -Wextra -std=c99 -Werror`.
 3. **Fuzz property.** New parsing, framing or state-machine code needs a
    harness in `tests/fuzz/` and a seed in `tests/fuzz/corpus/`, wired into
    the Makefile and `fuzz-all`. Properties are checked with `abort()`.
@@ -72,10 +72,11 @@ Fuzzing modes:
 
 ## CI
 
-`.github/workflows/ci.yml` runs `make test`, `make examples` (which executes
-the emulator demos) and the fuzz suite on every push/PR to `main`, for both gcc
-and clang; the gcc leg also produces a gcov coverage artifact. A separate job
-configures, builds and runs the host targets through CMake/CTest.
+`.github/workflows/ci.yml` runs `make test` and `make examples` (which executes
+the emulator demos) on every push/PR to `main`, for both gcc and clang; the gcc
+leg also produces a gcov coverage artifact. Separate jobs run `make configs`
+under each knob set, the fuzz suite with clang, and configure, build and run
+the host targets through CMake/CTest.
 `.github/workflows/nightly.yml` runs a 300-second campaign per harness over the
 cached corpus. A red CI is a blocker; pull requests should reference the issue
 they fix.
