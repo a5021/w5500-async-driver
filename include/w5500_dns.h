@@ -40,7 +40,8 @@ typedef struct {
  * @brief Result callback (always called exactly once per started query).
  * @param status  W5500_OK (ip valid), W5500_ERR_TIMEOUT (no answer after
  *                the retries), W5500_ERR_STATE (server error/NXDOMAIN) or a
- *                socket error when a retry send fails.
+ *                socket error (including a socket released by the driver or
+ *                a failed send).
  */
 typedef void (*w5500_dns_cb_t)(w5500_dns_t *dns,
                                const uint8_t ip[4],
@@ -86,7 +87,8 @@ w5500_result_t w5500_dns_init_multi(w5500_dns_t **out_dns,
  * @brief Enable or disable the small answer cache (disabled by default).
  *
  * Cached answers are delivered from the next w5500_dns_poll() call. Entries
- * expire by TTL; changing the server clears them.
+ * expire by TTL; changing the server clears them. Names of 127 bytes or
+ * longer are not cached.
  */
 void w5500_dns_set_cache(w5500_dns_t *dns, uint8_t enable);
 /** Drop all cached answers. */

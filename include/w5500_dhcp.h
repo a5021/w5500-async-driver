@@ -38,7 +38,7 @@ typedef struct w5500_dhcp w5500_dhcp_t;
 typedef enum {
     W5500_DHCP_EVENT_BOUND,   /**< Lease acquired; chip reconfigured */
     W5500_DHCP_EVENT_RENEWED, /**< Lease renewed with the same server */
-    W5500_DHCP_EVENT_FAILED   /**< No server answered; client stopped */
+    W5500_DHCP_EVENT_FAILED   /**< No server answered or socket failed; stopped */
 } w5500_dhcp_event_t;
 
 typedef void (*w5500_dhcp_cb_t)(w5500_dhcp_t *dhcp,

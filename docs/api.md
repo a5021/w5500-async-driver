@@ -183,8 +183,8 @@ to the chip before the callback.
 | `w5500_dns_stop(r)` | Close the socket |
 
 Callback status: `OK`, `ERR_TIMEOUT` (no answer), `ERR_STATE`
-(NXDOMAIN/SERVFAIL or a broken reply), or the socket send error if a retry
-send fails. The multi callback receives
+(NXDOMAIN/SERVFAIL or a broken reply), or a socket error (including a socket
+released by the driver or a failed send). The multi callback receives
 `const w5500_dns_addr_t *addrs` with up to `W5500_DNS_MAX_ADDRS` entries, each
 holding `ip[4]` and `ttl_s`; `count` is 0 on error. CNAME chains are followed.
 A cached answer is delivered from the next `poll()` after `start()`, without
@@ -202,7 +202,8 @@ sending a query. Build with `W5500_DNS_NO_CACHE` to compile the cache out
 | `w5500_sntp_poll(c, now_ms)` | Receive, retry, time out |
 | `w5500_sntp_stop(c)` | Close the socket |
 
-Callback delivers Unix time (`OK`) or `ERR_TIMEOUT`/`ERR_STATE`.
+Callback delivers Unix time (`OK`) or `ERR_TIMEOUT`/`ERR_STATE` (including a
+send failure).
 
 ## Modbus TCP (`include/w5500_modbus.h`)
 

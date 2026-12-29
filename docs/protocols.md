@@ -103,8 +103,10 @@ own schedule.
   `start()`, with no packet on the wire. `w5500_dns_cache_clear()` and a
   server change drop all entries. Each entry preserves all returned A records
   and their individual TTLs; expired addresses are omitted. Entries with TTL
-  0 are not stored.
-- Retries: every 2 s, three transmissions; `ERR_TIMEOUT` afterwards.
+  0 are not stored. Names of 127 bytes or longer bypass the cache.
+- Retries: every 2 s, three transmissions; `ERR_TIMEOUT` afterwards. A
+  datagram that does not fit in the TX buffer is retried from `poll()` without
+  consuming an attempt.
 - Starting a new query cancels the previous one silently (no callback).
 
 ## SNTP client
@@ -113,7 +115,9 @@ own schedule.
 - A reply is accepted only when the mode is 4 (server), the stratum is not 0
   (LI is not 3) and the transmit timestamp converts to a positive Unix time.
 - The callback receives Unix time: `ntp_seconds - 2208988800`.
-- Retries: every 2 s, three transmissions; `ERR_TIMEOUT` otherwise.
+- Retries: every 2 s, three transmissions; `ERR_TIMEOUT` otherwise. A request
+  that does not fit in the TX buffer is retried from `poll()` without
+  consuming an attempt.
 
 ## Modbus TCP server
 
@@ -125,7 +129,8 @@ own schedule.
   remains the size for the maximum of four.
 - Requests are reassembled from the TCP stream using the MBAP length field.
   A frame with an illegal MBAP length or an inconsistent PDU drops that
-  client; `poll()` reopens a listener for the next connection.
+  client; `poll()` reopens a listener for the next connection. A failed
+  reopen backs off for eight server `poll()` calls before retrying.
 - Supported function codes: 3 and 4 (1..125 registers), 6 (single register),
   16 (1..123 registers). Everything else gets exception 01 (illegal
   function).

@@ -239,8 +239,11 @@ typedef struct {
     uint16_t       tx_len;
     uint16_t       tx_off;
     uint8_t        rx_ready;
+    uint8_t        reopen_wait; /* polls to skip after a failed reopen */
     uint8_t        buf[W5500_MB_FRAME_MAX]; /* request then reply */
 } mb_session_t;
+
+#define MODBUS_REOPEN_SKIP 8u
 
 struct w5500_modbus_server {
     w5500_handle_t  chip;
@@ -526,7 +529,13 @@ w5500_result_t w5500_modbus_server_poll(w5500_modbus_server_t *srv)
     }
     for (i = 0; i < srv->max_clients; i++) {
         if (srv->s[i].sock == NULL) {
-            (void)mb_server_open(srv, &srv->s[i]); /* reopen a freed slot */
+            if (srv->s[i].reopen_wait != 0u) {
+                srv->s[i].reopen_wait--;
+                continue;
+            }
+            if (mb_server_open(srv, &srv->s[i]) != W5500_OK) {
+                srv->s[i].reopen_wait = MODBUS_REOPEN_SKIP;
+            }
             continue;
         }
         mb_server_flush(&srv->s[i]);

@@ -110,8 +110,8 @@ static w5500_result_t sntp_transmit(struct w5500_sntp *s)
     s->pkt[0] = SNTP_LI_VN_MODE;
     rc = w5500_socket_sendto(s->sock, s->server, SNTP_SERVER_PORT, s->pkt,
                              (uint16_t)sizeof(s->pkt), &sent);
-    if (rc == W5500_ERR_BUSY) {
-        return W5500_OK; /* retried from poll() on the next tick */
+    if (rc == W5500_OK && sent != (uint16_t)sizeof(s->pkt)) {
+        return W5500_ERR_BUSY; /* UDP datagram is all-or-nothing */
     }
     return rc;
 }
@@ -177,10 +177,17 @@ w5500_result_t w5500_sntp_start(w5500_sntp_t *sntp, uint32_t now_ms)
         }
         sntp->rx_ready = 0u;
     }
+    rc = sntp_transmit(sntp);
+    if (rc != W5500_OK && rc != W5500_ERR_BUSY) {
+        (void)w5500_socket_close(sntp->sock);
+        sntp->sock = NULL;
+        sntp->state = SNTP_STATE_OFF;
+        return rc;
+    }
     sntp->state = SNTP_STATE_WAITING;
-    sntp->attempts = 1u;
+    sntp->attempts = (rc == W5500_OK) ? 1u : 0u;
     sntp->t_last = now_ms;
-    return sntp_transmit(sntp);
+    return W5500_OK;
 }
 
 w5500_result_t w5500_sntp_poll(w5500_sntp_t *sntp, uint32_t now_ms)
@@ -214,14 +221,26 @@ w5500_result_t w5500_sntp_poll(w5500_sntp_t *sntp, uint32_t now_ms)
         packets++;
     }
 
-    if ((int32_t)(now_ms - sntp->t_last) >= (int32_t)SNTP_RETRY_MS) {
+    if (sntp->attempts == 0u ||
+        (int32_t)(now_ms - sntp->t_last) >= (int32_t)SNTP_RETRY_MS) {
+        w5500_result_t rc;
+
         if (sntp->attempts >= SNTP_MAX_ATTEMPTS) {
             sntp_finish(sntp, 0u, W5500_ERR_TIMEOUT);
             return W5500_OK;
         }
-        (void)sntp_transmit(sntp);
+        rc = sntp_transmit(sntp);
+        if (rc == W5500_ERR_BUSY) {
+            return W5500_OK; /* retry next tick without burning an attempt */
+        }
+        if (rc != W5500_OK) {
+            sntp_finish(sntp, 0u, W5500_ERR_STATE);
+            return W5500_OK;
+        }
         sntp->t_last = now_ms;
-        sntp->attempts++;
+        if (sntp->attempts < SNTP_MAX_ATTEMPTS) {
+            sntp->attempts++;
+        }
     }
     return W5500_OK;
 }

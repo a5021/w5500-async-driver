@@ -54,6 +54,30 @@ static w5500_handle_t fixture_open(void)
     return h;
 }
 
+/* Fill socket 0 TX buffer up to free_bytes and return its Sn_TX_RD. */
+static uint16_t tx_leave(uint16_t free_bytes)
+{
+    uint16_t rd = (uint16_t)(((uint16_t)g_mock.sreg[0][W5500_Sn_TX_RD] << 8) |
+                             g_mock.sreg[0][W5500_Sn_TX_RD + 1u]);
+    uint16_t sz = g_mock.sreg[0][W5500_Sn_TXBUF_SIZE];
+    uint16_t wr;
+
+    if (sz != 1u && sz != 2u && sz != 4u && sz != 8u && sz != 16u) {
+        sz = 2u;
+    }
+    sz = (uint16_t)(sz * 1024u);
+    wr = (uint16_t)(rd + sz - free_bytes);
+    g_mock.sreg[0][W5500_Sn_TX_WR] = (uint8_t)(wr >> 8);
+    g_mock.sreg[0][W5500_Sn_TX_WR + 1u] = (uint8_t)wr;
+    return rd;
+}
+
+static void tx_restore(uint16_t rd)
+{
+    g_mock.sreg[0][W5500_Sn_TX_WR] = (uint8_t)(rd >> 8);
+    g_mock.sreg[0][W5500_Sn_TX_WR + 1u] = (uint8_t)rd;
+}
+
 /* ------------------------------------------------------------------ */
 /* DHCP packet builder + event capture                                 */
 /* ------------------------------------------------------------------ */
@@ -733,6 +757,44 @@ static void test_dns_timeout(void)
     w5500_deinit(h);
 }
 
+static void test_dns_tx_full_defers(void)
+{
+    static uint8_t mem[4096];
+    w5500_handle_t h = fixture_open();
+    w5500_dns_t *d = NULL;
+    static const uint8_t server[4] = {1, 1, 1, 1};
+    static const uint8_t answer[4] = {93, 184, 216, 34};
+    uint8_t pkt[512];
+    uint16_t qid;
+    uint16_t len;
+    uint16_t rd;
+
+    g_dns_results = 0u;
+    CHECK_EQ(w5500_dns_init(&d, mem, sizeof(mem), h, server, dns_cb, NULL),
+             W5500_OK);
+    CHECK_EQ(w5500_dns_start(d, "example.com", 0u), W5500_OK);
+    qid = (uint16_t)(((uint16_t)g_mock.last_sent[0][0] << 8) |
+                     g_mock.last_sent[0][1]);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    len = build_dns_answer(pkt, qid, 0u, 1u, answer);
+    mock_w5500_inject_rx(0, pkt, len);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    CHECK_EQ(w5500_dns_poll(d, 0u), W5500_OK);
+    CHECK_EQ(g_dns_results, 1u);
+
+    /* Second query: leave too little TX space for the datagram. */
+    g_mock.last_sent_len[0] = 0u;
+    rd = tx_leave(16u);
+    CHECK_EQ(w5500_dns_start(d, "example.com", 0u), W5500_OK);
+    CHECK_EQ(g_mock.last_sent_len[0], 0u); /* not sent yet */
+    /* The next poll retries immediately (attempt not burned) once space is back. */
+    tx_restore(rd);
+    CHECK_EQ(w5500_dns_poll(d, 0u), W5500_OK);
+    CHECK(g_mock.last_sent_len[0] >= 12u);
+    w5500_dns_stop(d);
+    w5500_deinit(h);
+}
+
 /* ------------------------------------------------------------------ */
 /* SNTP                                                                */
 /* ------------------------------------------------------------------ */
@@ -830,6 +892,37 @@ static void test_sntp_flow(void)
     w5500_sntp_stop(s);
     w5500_deinit(h);
     CHECK_EQ(g_mock.lock_count, g_mock.unlock_count);
+}
+
+static void test_sntp_tx_full_defers(void)
+{
+    static uint8_t mem[1024];
+    w5500_handle_t h = fixture_open();
+    w5500_sntp_t *s = NULL;
+    static const uint8_t server[4] = {192, 168, 1, 1};
+    uint8_t pkt[W5500_SNTP_PKT_LEN];
+    uint16_t rd;
+
+    g_sntp_results = 0u;
+    CHECK_EQ(w5500_sntp_init(&s, mem, sizeof(mem), h, server, sntp_cb, NULL),
+             W5500_OK);
+    CHECK_EQ(w5500_sntp_start(s, 0u), W5500_OK);
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    build_sntp_reply(pkt, 1700000000u);
+    mock_w5500_inject_rx(0, pkt, sizeof(pkt));
+    CHECK_EQ(w5500_poll(h), W5500_OK);
+    CHECK_EQ(w5500_sntp_poll(s, 0u), W5500_OK);
+    CHECK_EQ(g_sntp_results, 1u);
+
+    g_mock.last_sent_len[0] = 0u;
+    rd = tx_leave(16u);
+    CHECK_EQ(w5500_sntp_start(s, 0u), W5500_OK);
+    CHECK_EQ(g_mock.last_sent_len[0], 0u);
+    tx_restore(rd);
+    CHECK_EQ(w5500_sntp_poll(s, 0u), W5500_OK);
+    CHECK_EQ(g_mock.last_sent_len[0], W5500_SNTP_PKT_LEN);
+    w5500_sntp_stop(s);
+    w5500_deinit(h);
 }
 
 /* A driver-released socket (chip TIMEOUT) must clear the module's socket
@@ -975,8 +1068,10 @@ int main(void)
     test_dns_parse();
     test_dns_query_and_answer();
     test_dns_timeout();
+    test_dns_tx_full_defers();
     test_sntp_parse();
     test_sntp_flow();
+    test_sntp_tx_full_defers();
     test_protocol_socket_loss();
     test_storage_alignment();
 

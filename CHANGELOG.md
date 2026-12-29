@@ -122,6 +122,13 @@ versioning: [Semantic Versioning](https://semver.org/).
   passive close, so one SPI read per socket per poll is saved.
 
 ### Fixed
+- DNS and SNTP now treat an unsent UDP datagram (no TX-buffer room) as
+  `W5500_ERR_BUSY`: the start call leaves the request active for an immediate
+  poll retry, and retries do not advance their timer or burn an attempt. A
+  hard start error closes the socket and returns to idle.
+- Modbus server failed listener reopens back off for eight server `poll()`
+  calls instead of retrying a blocking open/listen on every poll. DNS cache
+  documentation now states the 127-byte name limit.
 - `w5500_socket_set_keepalive()` wrote the 8-bit `Sn_KPALVTR` register with a
   16-bit write, leaving keepalive at 0 and touching the adjacent address;
   values above 255 are now rejected and the register is written as one byte.

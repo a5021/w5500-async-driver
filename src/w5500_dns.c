@@ -732,11 +732,23 @@ w5500_result_t w5500_dns_set_server(w5500_dns_t *dns, const uint8_t server[4])
     return W5500_OK;
 }
 
+static w5500_result_t dns_transmit(struct w5500_dns *d)
+{
+    uint16_t len = dns_build_query(d);
+    uint16_t sent = 0u;
+    w5500_result_t rc;
+
+    rc = w5500_socket_sendto(d->sock, d->server, DNS_SERVER_PORT, d->pkt,
+                             len, &sent);
+    if (rc == W5500_OK && sent != len) {
+        return W5500_ERR_BUSY; /* UDP datagram is all-or-nothing */
+    }
+    return rc;
+}
+
 w5500_result_t w5500_dns_start(w5500_dns_t *dns, const char *name,
                                uint32_t now_ms)
 {
-    uint16_t len;
-    uint16_t sent = 0u;
     w5500_result_t rc;
 
     if (dns == NULL || !dns_name_valid(name)) {
@@ -770,17 +782,17 @@ w5500_result_t w5500_dns_start(w5500_dns_t *dns, const char *name,
 
     dns->qid_counter = dns->qid_counter * 1664525u + 1013904223u;
     dns->qid = (uint16_t)(dns->qid_counter >> 16);
-    dns->state = DNS_STATE_WAITING;
-    dns->attempts = 1u;
-    dns->t_last = now_ms;
-
-    len = dns_build_query(dns);
-    rc = w5500_socket_sendto(dns->sock, dns->server, DNS_SERVER_PORT, dns->pkt,
-                             len, &sent);
-    if (rc == W5500_ERR_BUSY) {
-        return W5500_OK; /* retried from poll() on the next tick */
+    rc = dns_transmit(dns);
+    if (rc != W5500_OK && rc != W5500_ERR_BUSY) {
+        (void)w5500_socket_close(dns->sock);
+        dns->sock = NULL;
+        dns->state = DNS_STATE_OFF;
+        return rc;
     }
-    return rc;
+    dns->state = DNS_STATE_WAITING;
+    dns->attempts = (rc == W5500_OK) ? 1u : 0u;
+    dns->t_last = now_ms;
+    return W5500_OK;
 }
 
 w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
@@ -841,24 +853,26 @@ w5500_result_t w5500_dns_poll(w5500_dns_t *dns, uint32_t now_ms)
         packets++;
     }
 
-    if ((int32_t)(now_ms - dns->t_last) >= (int32_t)DNS_RETRY_MS) {
-        uint16_t sent = 0u;
-        uint16_t len;
+    if (dns->attempts == 0u ||
+        (int32_t)(now_ms - dns->t_last) >= (int32_t)DNS_RETRY_MS) {
         w5500_result_t rc;
 
         if (dns->attempts >= DNS_MAX_ATTEMPTS) {
             dns_finish(dns, NULL, 0u, W5500_ERR_TIMEOUT);
             return W5500_OK;
         }
-        len = dns_build_query(dns);
-        rc = w5500_socket_sendto(dns->sock, dns->server, DNS_SERVER_PORT,
-                                 dns->pkt, len, &sent);
-        if (rc != W5500_OK && rc != W5500_ERR_BUSY) {
+        rc = dns_transmit(dns);
+        if (rc == W5500_ERR_BUSY) {
+            return W5500_OK; /* retry next tick without burning an attempt */
+        }
+        if (rc != W5500_OK) {
             dns_finish(dns, NULL, 0u, rc);
             return W5500_OK;
         }
         dns->t_last = now_ms;
-        dns->attempts++;
+        if (dns->attempts < DNS_MAX_ATTEMPTS) {
+            dns->attempts++;
+        }
     }
     return W5500_OK;
 }

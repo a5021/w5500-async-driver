@@ -23,7 +23,8 @@ typedef struct w5500_sntp w5500_sntp_t;
 /**
  * @brief Result callback (exactly once per started request).
  * @param status  W5500_OK (unix_time valid), W5500_ERR_TIMEOUT (no answer
- *                after the retries) or W5500_ERR_STATE (bad server reply).
+ *                after the retries) or W5500_ERR_STATE (bad server reply or
+ *                send failure).
  */
 typedef void (*w5500_sntp_cb_t)(w5500_sntp_t *sntp,
                                 uint32_t unix_time,
