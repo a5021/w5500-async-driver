@@ -122,6 +122,15 @@ versioning: [Semantic Versioning](https://semver.org/).
   passive close, so one SPI read per socket per poll is saved.
 
 ### Fixed
+- `w5500_mqtt_build_connect()` / `w5500_mqtt_connect()` reject a password
+  without a user name (previously a malformed CONNECT could overrun the
+  declared remaining length). MQTT parsing now requires exact CONNACK and
+  PUBACK/UNSUBACK lengths and non-zero packet identifiers.
+- `w5500_socket_open[_ex]()` with `local_port == 0` now assigns a software
+  ephemeral source port 49152..65535, avoiding ports of open sockets; MQTT
+  and the Modbus client use it instead of writing port 0 or a fixed 0x3000.
+- HTTP request-line parsing requires an `HTTP/1.0` or `HTTP/1.1` version
+  byte and a line terminator after it.
 - DNS and SNTP now treat an unsent UDP datagram (no TX-buffer room) as
   `W5500_ERR_BUSY`: the start call leaves the request active for an immediate
   poll retry, and retries do not advance their timer or burn an attempt. A

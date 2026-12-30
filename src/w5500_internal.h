@@ -18,6 +18,10 @@
 /** Largest timeout (ms) whose value in microseconds still fits uint32. */
 #define W5500_MAX_TIMEOUT_MS     0xFFFFFu
 
+/** Ephemeral source-port range chosen when local_port == 0. */
+#define W5500_EPHEMERAL_PORT_MIN 49152u
+#define W5500_EPHEMERAL_PORT_MAX 65535u
+
 /** Application-level socket slot state (SSR = socket software state). */
 typedef enum {
     W5500_SSR_FREE = 0,
@@ -31,17 +35,18 @@ typedef enum {
 /** One hardware socket slot, embedded in the context (no heap). */
 struct w5500_socket {
     struct w5500_context *owner;
+    w5500_event_cb_t      cb;
+    void                 *user_arg;
+    uint16_t              udp_remaining; /**< unread bytes of current UDP datagram */
+    uint16_t              udp_peer_port;  /**< source port of that datagram */
+    uint16_t              local_port;    /**< effective Sn_PORT (resolved ephemeral) */
     uint8_t               id;        /**< Hardware socket index 0..3 */
     uint8_t               in_use;
     uint8_t               proto;     /**< W5500_Sn_MR_TCP / W5500_Sn_MR_UDP */
     uint8_t               send_pending; /**< SEND issued, SEND_OK not seen yet */
     uint8_t               peer_closed;  /**< FIN seen, RX still holds data */
-    uint16_t              udp_remaining; /**< unread bytes of current UDP datagram */
-    uint8_t               state; /**< w5500_sock_state_t */
+    uint8_t               state;     /**< w5500_sock_state_t */
     uint8_t               udp_peer_ip[4]; /**< source IP of that datagram */
-    uint16_t              udp_peer_port;  /**< source port of that datagram */
-    w5500_event_cb_t      cb;
-    void                 *user_arg;
 };
 
 /** Driver instance. All chip state lives here; never a file-scope global. */
@@ -49,6 +54,7 @@ struct w5500_context {
     w5500_plat_if_t       plat;
     uint32_t              timeout_ms;
     uint8_t               link_snapshot; /**< last LNK|SPD|DPX; 0xFF = unknown */
+    uint16_t              next_local_port; /**< next ephemeral source port */
     w5500_link_cb_t       link_cb;
     void                 *link_user;
 #ifndef W5500_NO_STATS

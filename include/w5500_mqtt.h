@@ -53,7 +53,8 @@ w5500_result_t w5500_mqtt_init(w5500_mqtt_t **out_cli,
                                const char *client_id,
                                w5500_mqtt_cb_t cb, void *user_arg);
 
-/** Open the socket and send CONNECT (clean session, keepalive in seconds). */
+/** Open the socket and send CONNECT (clean session, keepalive in seconds).
+ *  @p pass may be non-NULL only when @p user is non-NULL. */
 w5500_result_t w5500_mqtt_connect(w5500_mqtt_t *cli, uint32_t now_ms,
                                   uint16_t keepalive_s, uint8_t clean_session,
                                   const char *user, const char *pass);

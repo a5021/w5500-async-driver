@@ -129,6 +129,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                                  NULL, NULL) != 0u) {
         abort();
     }
+    if (w5500_mqtt_build_connect(out, sizeof(out), (const char *)str, 0u, 0u,
+                                 NULL, "pass") != 0u) {
+        abort(); /* password flag without user-name flag is invalid */
+    }
 
     n = w5500_mqtt_build_publish(out, sizeof(out), (const char *)str,
                                  payload, (uint16_t)plen,

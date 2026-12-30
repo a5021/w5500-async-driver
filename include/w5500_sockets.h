@@ -78,7 +78,8 @@ w5500_result_t w5500_socket_open_ex(w5500_handle_t handle,
 /**
  * @brief Open a hardware socket and arm its event callback (blocking only
  *        for the OPEN command completion, bounded by the chip timeout).
- * @param local_port  Source port (valid for TCP/UDP); 0 lets the chip decide.
+ * @param local_port  Source port (valid for TCP/UDP); 0 selects an ephemeral
+ *                    port 49152..65535, avoiding ports of open sockets.
  * @param cb          Event callback; required.
  * @param user_arg    Opaque pointer handed back in every callback.
  * @param out_sock    Receives the socket handle.

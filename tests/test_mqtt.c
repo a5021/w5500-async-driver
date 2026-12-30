@@ -55,6 +55,9 @@ static void test_codec(void)
     CHECK_EQ(buf[7], (1u << 7) | (1u << 6) | 0x02u);
     CHECK_EQ(buf[8], 0);
     CHECK_EQ(buf[9], 60);
+    /* MQTT forbids a password flag without a user-name flag. */
+    CHECK_EQ(w5500_mqtt_build_connect(buf, sizeof(buf), "dev1", 60u, 1u,
+                                      NULL, "secret"), 0u);
 
     /* PUBLISH packet with topic+payload. */
     n = w5500_mqtt_build_publish(buf, sizeof(buf), "a/b",
@@ -82,6 +85,9 @@ static void test_codec(void)
         static const uint8_t sp[] = {0x20, 2, 1, 0};
         static const uint8_t bad[] = {0x20, 2, 0, 5};
         static const uint8_t badsp[] = {0x20, 2, 2, 0};
+        static const uint8_t longack[] = {0x20, 3, 0, 0, 0};
+        CHECK_EQ(w5500_mqtt_parse(longack, sizeof(longack), &pkt, &consumed),
+                 -1);
         CHECK_EQ(w5500_mqtt_parse(ack, sizeof(ack), &pkt, &consumed), 0);
         CHECK_EQ(pkt.flags, 0);
         CHECK_EQ(pkt.return_code, 0);
@@ -112,15 +118,36 @@ static void test_codec(void)
     /* QoS 1 PUBLISH decodes its packet id; QoS 3 and bad flags are rejected. */
     {
         static const uint8_t qos1[] = {0x32, 8, 0, 2, 'a', 'b', 0, 7, 'O', 'K'};
+        static const uint8_t qos1_id0[] = {0x32, 8, 0, 2, 'a', 'b', 0, 0, 'O', 'K'};
         static const uint8_t qos3[] = {0x36, 0};
         static const uint8_t badflags[] = {0x81, 0};
         CHECK_EQ(w5500_mqtt_parse(qos1, sizeof(qos1), &pkt, &consumed), 0);
         CHECK_EQ(pkt.qos, 1);
         CHECK_EQ(pkt.packet_id, 7);
         CHECK_EQ(pkt.payload_len, 2);
+        CHECK_EQ(w5500_mqtt_parse(qos1_id0, sizeof(qos1_id0), &pkt, &consumed),
+                 -1);
         CHECK_EQ(w5500_mqtt_parse(qos3, sizeof(qos3), &pkt, &consumed), -1);
         CHECK_EQ(w5500_mqtt_parse(badflags, sizeof(badflags), &pkt,
                                   &consumed), -1);
+    }
+    /* Fixed-length acknowledgements must be exactly 2 bytes with a non-zero id. */
+    {
+        static const uint8_t puback0[] = {0x40, 0};
+        static const uint8_t puback1[] = {0x40, 1, 0};
+        static const uint8_t puback3[] = {0x40, 3, 0, 7, 0};
+        static const uint8_t puback_id0[] = {0x40, 2, 0, 0};
+        static const uint8_t puback[] = {0x40, 2, 0, 7};
+        CHECK_EQ(w5500_mqtt_parse(puback0, sizeof(puback0), &pkt, &consumed),
+                 -1);
+        CHECK_EQ(w5500_mqtt_parse(puback1, sizeof(puback1), &pkt, &consumed),
+                 -1);
+        CHECK_EQ(w5500_mqtt_parse(puback3, sizeof(puback3), &pkt, &consumed),
+                 -1);
+        CHECK_EQ(w5500_mqtt_parse(puback_id0, sizeof(puback_id0), &pkt,
+                                  &consumed), -1);
+        CHECK_EQ(w5500_mqtt_parse(puback, sizeof(puback), &pkt, &consumed), 0);
+        CHECK_EQ(pkt.packet_id, 7);
     }
     /* SUBSCRIBE and PINGREQ. */
     n = w5500_mqtt_build_subscribe(buf, sizeof(buf), "a/b", 7u, 1u);
@@ -251,6 +278,8 @@ static void test_client_errors(void)
                              "dev1", on_mqtt, NULL), W5500_OK);
     CHECK_EQ(w5500_mqtt_publish(c, 0u, "x", NULL, 0u, 0u), W5500_ERR_STATE);
     CHECK_EQ(w5500_mqtt_subscribe(c, 0u, "x", 0u), W5500_ERR_STATE);
+    CHECK_EQ(w5500_mqtt_connect(c, 0u, 60u, 1u, NULL, "secret"),
+             W5500_ERR_PARAM);
 
     CHECK_EQ(w5500_mqtt_connect(c, 0u, 0u, 1u, NULL, NULL), W5500_OK);
     pump(h, c, 0u, 2u);

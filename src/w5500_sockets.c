@@ -43,8 +43,42 @@ static void w5500_sock_release(w5500_socket_t sock)
     sock->send_pending = 0u;
     sock->peer_closed = 0u;
     sock->udp_remaining = 0u;
+    sock->local_port = 0u;
     sock->cb = NULL;
     sock->user_arg = NULL;
+}
+
+/* Choose an unused ephemeral source port when local_port == 0. */
+static uint16_t w5500_alloc_local_port(w5500_handle_t h)
+{
+    uint16_t port = h->next_local_port;
+    uint16_t tries;
+
+    if (port < W5500_EPHEMERAL_PORT_MIN) {
+        port = W5500_EPHEMERAL_PORT_MIN;
+    }
+    for (tries = 0u; tries < 16384u; tries++) {
+        uint8_t i;
+        uint8_t used = 0u;
+
+        for (i = 0u; i < W5500_SOCKET_COUNT; i++) {
+            if (h->sockets[i].in_use != 0u &&
+                h->sockets[i].local_port == port) {
+                used = 1u;
+                break;
+            }
+        }
+        if (used == 0u) {
+            h->next_local_port = (port == W5500_EPHEMERAL_PORT_MAX)
+                                     ? (uint16_t)W5500_EPHEMERAL_PORT_MIN
+                                     : (uint16_t)(port + 1u);
+            return port;
+        }
+        port = (port == W5500_EPHEMERAL_PORT_MAX)
+                   ? (uint16_t)W5500_EPHEMERAL_PORT_MIN
+                   : (uint16_t)(port + 1u);
+    }
+    return 0u;
 }
 
 /* ------------------------------------------------------------------ */
@@ -116,6 +150,13 @@ w5500_result_t w5500_socket_open_ex(w5500_handle_t handle,
         w5500_unlock(handle);
         return W5500_ERR_NOMEM;
     }
+    if (local_port == 0u) {
+        local_port = w5500_alloc_local_port(handle);
+        if (local_port == 0u) {
+            w5500_unlock(handle);
+            return W5500_ERR_NOMEM;
+        }
+    }
 
     /* Claim the slot before touching the chip. */
     slot->in_use = 1u;
@@ -124,6 +165,7 @@ w5500_result_t w5500_socket_open_ex(w5500_handle_t handle,
                                              : W5500_Sn_MR_UDP;
     slot->send_pending = 0u;
     slot->state = W5500_SSR_INITIATED;
+    slot->local_port = local_port;
     slot->cb = cb;
     slot->user_arg = user_arg;
     slot->peer_closed = 0u;

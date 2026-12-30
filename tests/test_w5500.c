@@ -435,6 +435,32 @@ static void test_socket_options(void)
     w5500_deinit(h);
 }
 
+static void test_ephemeral_local_port(void)
+{
+    w5500_handle_t h = fixture_open();
+    w5500_socket_t s1 = NULL;
+    w5500_socket_t s2 = NULL;
+    uint16_t p1;
+    uint16_t p2;
+
+    CHECK_EQ(w5500_socket_open(h, W5500_PROTO_TCP, 0u, evt_cb, NULL, &s1),
+             W5500_OK);
+    p1 = (uint16_t)(((uint16_t)g_mock.sreg[0][W5500_Sn_PORT] << 8) |
+                    g_mock.sreg[0][W5500_Sn_PORT + 1u]);
+    CHECK(p1 >= 49152u);
+
+    CHECK_EQ(w5500_socket_open(h, W5500_PROTO_TCP, 0u, evt_cb, NULL, &s2),
+             W5500_OK);
+    p2 = (uint16_t)(((uint16_t)g_mock.sreg[1][W5500_Sn_PORT] << 8) |
+                    g_mock.sreg[1][W5500_Sn_PORT + 1u]);
+    CHECK(p2 >= 49152u);
+    CHECK(p1 != p2);
+
+    CHECK_EQ(w5500_socket_close(s1), W5500_OK);
+    CHECK_EQ(w5500_socket_close(s2), W5500_OK);
+    w5500_deinit(h);
+}
+
 static uint32_t g_delay_us_total;
 static void test_delay_us_hook(uint32_t us)
 {
@@ -1153,6 +1179,7 @@ int main(void)
     test_retransmit();
     test_open_flags();
     test_socket_options();
+    test_ephemeral_local_port();
     test_delay_us_path();
     test_socket_buffers_asym();
     test_udp_zero_length();

@@ -30,10 +30,10 @@ The socket-based modules follow the same contract:
 | DHCP client | 1 (local 68) | 68 -> 67 | 4 s retries |
 | DNS resolver | 1 (local 53535) | -> 53 | 2 s retries |
 | SNTP client | 1 (local 53536) | -> 123 | 2 s retries |
-| MQTT client | 1 (ephemeral) | 1883 by convention | 5 s connect, keepalive PINGREQ |
+| MQTT client | 1 (ephemeral 49152..65535) | 1883 by convention | 5 s connect, keepalive PINGREQ |
 | HTTP codec | 0 | none | no timebase |
 | Modbus server | 1..4 listeners | 502 (configurable) | event driven |
-| Modbus client | 1 | configurable | 2 s resend, 4 s timeout |
+| Modbus client | 1 (ephemeral 49152..65535) | configurable server port | 2 s resend, 4 s timeout |
 
 ## Recommended loop
 
@@ -171,7 +171,8 @@ tick driven, keeps all state in caller-owned memory and uses no heap.
   `w5500_mqtt_init()` with the chip handle, broker IP/port, client id and a
   callback. The client id must be shorter than 48 bytes.
 - `w5500_mqtt_connect()` opens the socket and queues CONNECT (clean session
-  flag, keepalive in seconds, optional user/password). Call it again only
+  flag, keepalive in seconds, optional user/password; a password without a
+  user name is rejected with `ERR_PARAM` before any I/O). Call it again only
   after a stop, disconnect or ERROR event; otherwise it returns `ERR_BUSY`.
 - `w5500_mqtt_publish()` (QoS 0, optional retain) and
   `w5500_mqtt_subscribe()` (one topic filter, QoS 0/1) queue one packet at a

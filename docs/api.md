@@ -85,7 +85,7 @@ Unknown bits or protocol/flag mismatches return `ERR_PARAM`.
 
 | Function | Purpose | Notes |
 |----------|---------|-------|
-| `w5500_socket_open(h, proto, port, cb, user, &sock)` | Open a socket | Blocks only for OPEN completion |
+| `w5500_socket_open(h, proto, port, cb, user, &sock)` | Open a socket | Blocks only for OPEN completion; `port == 0` picks an ephemeral port 49152..65535 |
 | `w5500_socket_open_ex(... , flags, ...)` | Same with Sn_MR flags | |
 | `w5500_socket_close(sock)` | Immediate close (no FIN) | Releases the slot |
 | `w5500_socket_disconnect(sock)` | Graceful DISCON | Completes via `DISCONNECTED` |

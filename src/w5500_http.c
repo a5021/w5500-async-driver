@@ -273,11 +273,16 @@ int w5500_http_parse_request_line(const uint8_t *buf, uint16_t len,
     if (path_end == path_start || path_end >= len) {
         return -1;
     }
-    if ((uint32_t)path_end + 8u > (uint32_t)len) {
+    if ((uint32_t)path_end + 9u > (uint32_t)len) {
         return -1;
     }
     if (memcmp(buf + path_end, " HTTP/1.", 8u) != 0 ||
+        (buf[path_end + 8u] != '0' && buf[path_end + 8u] != '1') ||
         method_end > 255u || (uint16_t)(path_end - path_start) > 255u) {
+        return -1;
+    }
+    if ((uint32_t)path_end + 9u < (uint32_t)len &&
+        buf[path_end + 9u] != '\r' && buf[path_end + 9u] != '\n') {
         return -1;
     }
     out->method = (const char *)buf;

@@ -693,7 +693,7 @@ static w5500_result_t mb_client_begin(struct w5500_modbus_client *cli,
     cli->resent = 0u;
     cli->t_last = now_ms;
 
-    rc = w5500_socket_open_ex(cli->chip, W5500_PROTO_TCP, MODBUS_LOCAL_PORT,
+    rc = w5500_socket_open_ex(cli->chip, W5500_PROTO_TCP, 0u,
                               W5500_SOCK_F_NO_DELAY, mb_client_cb, cli, &sock);
     if (rc != W5500_OK) {
         return rc;

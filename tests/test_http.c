@@ -196,6 +196,12 @@ static void test_parse_request_line(void)
     CHECK_EQ(w5500_http_parse_request_line((const uint8_t *)"GET /", 5u, &out), -1);
     CHECK_EQ(w5500_http_parse_request_line((const uint8_t *)" / HTTP/1.1\r\n", 12u,
                                      &out), -1);
+    CHECK_EQ(w5500_http_parse_request_line((const uint8_t *)"GET / HTTP/1.", 13u,
+                                     &out), -1);
+    CHECK_EQ(w5500_http_parse_request_line((const uint8_t *)"GET / HTTP/1.z", 14u,
+                                     &out), -1);
+    CHECK_EQ(w5500_http_parse_request_line((const uint8_t *)"GET / HTTP/1.1x", 15u,
+                                     &out), -1);
     CHECK_EQ(w5500_http_parse_request_line(NULL, sizeof(req), &out), -1);
     /* Lengths that do not fit the uint8_t fields are rejected. */
     {

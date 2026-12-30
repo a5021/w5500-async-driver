@@ -160,7 +160,7 @@ int w5500_mqtt_parse(const uint8_t *buf, uint16_t len,
     off = hdr;
 
     if (out->type == W5500_MQTT_CONNACK) {
-        if (remain < 2u || (buf[off] & 0xFEu) != 0u) {
+        if (remain != 2u || (buf[off] & 0xFEu) != 0u) {
             return -1;
         }
         out->session_present = (uint8_t)(buf[off] & 0x01u);
@@ -191,6 +191,9 @@ int w5500_mqtt_parse(const uint8_t *buf, uint16_t len,
             }
             out->packet_id = (uint16_t)(((uint16_t)buf[payload_off] << 8) |
                                         buf[payload_off + 1u]);
+            if (out->packet_id == 0u) {
+                return -1;
+            }
             payload_off = (uint16_t)(payload_off + 2u);
         }
         out->payload = buf + payload_off;
@@ -204,14 +207,21 @@ int w5500_mqtt_parse(const uint8_t *buf, uint16_t len,
         }
         out->packet_id = (uint16_t)(((uint16_t)buf[off] << 8) |
                                     buf[off + 1u]);
+        if (out->packet_id == 0u) {
+            return -1;
+        }
         out->return_code = buf[off + 2u];
         *consumed = total;
         return 0;
     }
     if (out->type == W5500_MQTT_PUBACK || out->type == W5500_MQTT_UNSUBACK) {
-        if (remain >= 2u) {
-            out->packet_id = (uint16_t)(((uint16_t)buf[off] << 8) |
-                                        buf[off + 1u]);
+        if (remain != 2u) {
+            return -1;
+        }
+        out->packet_id = (uint16_t)(((uint16_t)buf[off] << 8) |
+                                    buf[off + 1u]);
+        if (out->packet_id == 0u) {
+            return -1;
         }
         *consumed = total;
         return 0;
@@ -234,8 +244,9 @@ uint16_t w5500_mqtt_build_connect(uint8_t *buf, uint16_t cap,
     uint16_t off = 0u;
     uint8_t flags = (uint8_t)((clean_session != 0u) ? 0x02u : 0u);
 
-    if (buf == NULL || client_id == NULL) {
-        return 0u;
+    if (buf == NULL || client_id == NULL ||
+        (pass != NULL && user == NULL)) {
+        return 0u; /* MQTT forbids Password Flag without User Name Flag */
     }
     client_len = strlen(client_id);
     if (user != NULL) {

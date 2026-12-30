@@ -303,6 +303,7 @@ static void w5500_context_reset(struct w5500_context *ctx)
     memset(ctx, 0, sizeof(*ctx));
     ctx->timeout_ms = W5500_DEFAULT_TIMEOUT_MS;
     ctx->link_snapshot = 0xFFu; /* no baseline observed yet */
+    ctx->next_local_port = W5500_EPHEMERAL_PORT_MIN;
     for (i = 0; i < W5500_SOCKET_COUNT; i++) {
         ctx->sockets[i].owner = ctx;
         ctx->sockets[i].id = i;
