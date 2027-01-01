@@ -198,4 +198,6 @@ tick driven, keeps all state in caller-owned memory and uses no heap.
 Limitations: outbound QoS 1/2 publishing, multiple pending
 subscriptions, TLS and websockets are not implemented. Retained
 publishing is outbound only: `w5500_mqtt_publish()` takes a retain flag.
-Packets are capped at 512 bytes (override with `W5500_MQTT_PKT_MAX`).
+Packets are capped at 512 bytes by default; `W5500_MQTT_PKT_MAX` overrides
+both buffers, and `W5500_MQTT_TX_MAX` / `W5500_MQTT_RX_MAX` set them
+independently.

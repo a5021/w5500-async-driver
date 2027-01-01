@@ -38,9 +38,9 @@ struct w5500_mqtt {
     uint32_t        t_last;
     uint32_t        t_connect;
     uint16_t        packet_id;
-    uint8_t         pending[W5500_MQTT_PKT_MAX];
+    uint8_t         pending[W5500_MQTT_TX_MAX];
     uint16_t        pending_len;
-    uint8_t         rx[W5500_MQTT_PKT_MAX];
+    uint8_t         rx[W5500_MQTT_RX_MAX];
     uint16_t        rx_len;
 };
 

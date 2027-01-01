@@ -13,6 +13,18 @@
 #if W5500_MQTT_PKT_MAX < 2 || W5500_MQTT_PKT_MAX > 65535
 #error "W5500_MQTT_PKT_MAX must be 2..65535 (packet lengths are uint16_t)"
 #endif
+#ifndef W5500_MQTT_TX_MAX
+#define W5500_MQTT_TX_MAX W5500_MQTT_PKT_MAX
+#endif
+#ifndef W5500_MQTT_RX_MAX
+#define W5500_MQTT_RX_MAX W5500_MQTT_PKT_MAX
+#endif
+#if W5500_MQTT_TX_MAX < 2 || W5500_MQTT_TX_MAX > 65535
+#error "W5500_MQTT_TX_MAX must be 2..65535 (packet lengths are uint16_t)"
+#endif
+#if W5500_MQTT_RX_MAX < 2 || W5500_MQTT_RX_MAX > 65535
+#error "W5500_MQTT_RX_MAX must be 2..65535 (packet lengths are uint16_t)"
+#endif
 
 /* Fixed-header packet types (high nibble). */
 #define W5500_MQTT_CONNECT     1u

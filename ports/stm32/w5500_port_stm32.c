@@ -129,18 +129,38 @@ static uint8_t plat_spi_transfer_byte(uint8_t byte)
 }
 
 /*
- * Default burst path is a plain byte loop. For DMA, ignore this hook and
- * assign your own spi_transfer_burst after w5500_port_stm32_fill_plat().
+ * Default burst path is a byte loop with one-byte TX lookahead so the next
+ * byte is queued while the current one shifts out. For DMA, ignore this hook
+ * and assign your own spi_transfer_burst after w5500_port_stm32_fill_plat().
  */
 static void plat_spi_transfer_burst(uint8_t *tx_buf, uint8_t *rx_buf,
                                     uint16_t len)
 {
     uint16_t i;
-    for (i = 0; i < len; i++) {
-        uint8_t tx = (tx_buf != NULL) ? tx_buf[i] : 0u;
-        uint8_t rx = plat_spi_transfer_byte(tx);
-        if (rx_buf != NULL) {
-            rx_buf[i] = rx;
+
+    if (len == 0u) {
+        return;
+    }
+    while ((W5500_STM32_SPI->SR & SPI_SR_TXE) == 0u) {
+        /* wait for TX buffer empty before the first byte */
+    }
+    W5500_STM32_SPI->DR = (tx_buf != NULL) ? tx_buf[0] : 0u;
+
+    for (i = 0u; i < len; i++) {
+        if ((uint16_t)(i + 1u) < len) {
+            while ((W5500_STM32_SPI->SR & SPI_SR_TXE) == 0u) {
+                /* queue the next byte while the current one shifts out */
+            }
+            W5500_STM32_SPI->DR = (tx_buf != NULL) ? tx_buf[i + 1u] : 0u;
+        }
+        while ((W5500_STM32_SPI->SR & SPI_SR_RXNE) == 0u) {
+            /* wait for the current byte to finish */
+        }
+        {
+            uint8_t rx = (uint8_t)W5500_STM32_SPI->DR;
+            if (rx_buf != NULL) {
+                rx_buf[i] = rx;
+            }
         }
     }
 }

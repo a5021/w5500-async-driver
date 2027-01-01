@@ -446,7 +446,7 @@ static uint16_t dns_build_query(struct w5500_dns *d)
     const char *p = d->name;
     uint16_t off = DNS_HEADER_LEN;
 
-    memset(b, 0, sizeof(d->pkt));
+    memset(b, 0, DNS_HEADER_LEN);
     b[0] = (uint8_t)(d->qid >> 8);
     b[1] = (uint8_t)d->qid;
     b[2] = 0x01u; /* RD */
@@ -755,8 +755,10 @@ w5500_result_t w5500_dns_start(w5500_dns_t *dns, const char *name,
         return W5500_ERR_PARAM;
     }
 
-    memset(dns->name, 0, sizeof(dns->name));
-    strncpy(dns->name, name, sizeof(dns->name) - 1u);
+    {
+        size_t n = strlen(name);
+        memcpy(dns->name, name, n + 1u);
+    }
 
 #ifndef W5500_DNS_NO_CACHE
     dns->from_cache = 0u; /* a pending cache hit from a previous start is dropped */

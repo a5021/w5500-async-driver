@@ -11,7 +11,9 @@ versioning: [Semantic Versioning](https://semver.org/).
     register once instead of double-sampling (only for known-stable
     registers; measured SPI transactions per call drop from 2 to 1).
   - `W5500_POLL_MAX_EVENTS`: `w5500_poll()` event-buffer capacity override.
-  - `W5500_MQTT_PKT_MAX`: MQTT packet buffer size override.
+  - `W5500_MQTT_PKT_MAX`: MQTT packet buffer size override;
+    `W5500_MQTT_TX_MAX` / `W5500_MQTT_RX_MAX` override the two buffers
+    independently (both default to `W5500_MQTT_PKT_MAX`).
   - `W5500_NO_STATS`: compile out the `stats` pointer and all counter
     increments (context 256 -> 248 B on 64-bit); `w5500_set_stats` becomes a
     no-op, `w5500_get_stats` returns NULL.
@@ -114,6 +116,9 @@ versioning: [Semantic Versioning](https://semver.org/).
   stats block attached; `w5500_irq_pending()` reads IR/IMR/SIR in one burst.
   DHCP no longer reads `Sn_TX_FSR` twice per transmit; MQTT parses inbound
   packets with a cursor instead of shifting the buffer per packet.
+- STM32 `spi_transfer_burst` queues the next TX byte while the current one
+  shifts out; DNS/DHCP packet builders clear only the fixed header instead of
+  the whole packet buffer.
 - **No dynamic memory at all**: `malloc/free` removed; the heap 2-argument
   `w5500_init(handle, plat)` is gone; `w5500_init(handle, mem, size, plat)`
   (caller storage) is the only constructor. `W5500_CONTEXT_SIZE`,

@@ -205,7 +205,7 @@ static uint16_t dhcp_build(struct w5500_dhcp *d, uint8_t type,
     uint8_t *b = d->pkt;
     uint16_t off;
 
-    memset(b, 0, DHCP_MAX_PKT);
+    memset(b, 0, DHCP_FIXED_LEN);
     b[0] = 1u; /* BOOTREQUEST */
     b[1] = 1u; /* Ethernet */
     b[2] = 6u; /* hlen */

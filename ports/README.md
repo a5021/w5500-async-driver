@@ -33,7 +33,8 @@ What `fill_plat()` installs:
 
 - `spi_select` / `spi_deselect` - CS via BSRR.
 - `spi_transfer_byte` - polled TXE/RXNE byte exchange.
-- `spi_transfer_burst` - a plain byte loop by default. For DMA, overwrite
+- `spi_transfer_burst` - a byte loop with one-byte TX lookahead by default
+  (queues the next byte while the current one shifts out). For DMA, overwrite
   `plat.spi_transfer_burst` after `fill_plat()`; either `tx_buf` or `rx_buf`
   may be NULL (TX-only/RX-only), which matches DMA ping-pong usage.
 - `delay_ms` / `delay_us` - DWT cycle-counter busy waits
